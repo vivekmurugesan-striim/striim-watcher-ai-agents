@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sw-orchestrator"
+version = "0.1.0"
+description = "Celery worker/beat wiring that runs agents on schedule."
+requires-python = ">=3.12"
+dependencies = [
+    "celery[redis]>=5.4",
+    "sw-agents",
+]
+
+[tool.setuptools.packages.find]
+include = ["orchestrator*"]

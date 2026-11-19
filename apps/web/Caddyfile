@@ -1,0 +1,14 @@
+:80 {
+	# Serves the built React app and reverse-proxies API calls to the api service —
+	# this merges the "web" and "proxy" roles from the architecture doc into one
+	# container for a simpler Phase 0 Compose file. Split them again (dedicated
+	# Caddy/nginx service in front of both) when TLS/multi-host routing is needed.
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

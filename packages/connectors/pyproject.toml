@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sw-connectors"
+version = "0.1.0"
+description = "Read-only adapters over a StriimWatcher monitoring warehouse (BigQuery, PostgreSQL)."
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.6",
+    "sqlglot>=23.0",
+]
+
+[project.optional-dependencies]
+bigquery = ["google-cloud-bigquery>=3.17"]
+postgres = ["asyncpg>=0.29"]
+
+[tool.setuptools.packages.find]
+include = ["connectors*"]
