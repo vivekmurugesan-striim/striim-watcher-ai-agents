@@ -1,0 +1,87 @@
+# Standalone dev stack: hot-reloading API and a Vite dev server instead of the
+# built/Caddy image. Run on its own (not layered on docker-compose.yml, to avoid
+# compose's merge semantics for `build`/`ports` surprising anyone):
+#   docker compose -f docker-compose.dev.yml up --build
+x-api-image: &api-image
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+  env_file:
+    - .env
+  environment:
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-sw}:${POSTGRES_PASSWORD:-sw}@appdb:5432/${POSTGRES_DB:-sw_app}
+    REDIS_URL: redis://redis:6379/0
+  depends_on:
+    appdb:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  appdb:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sw}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sw}
+      POSTGRES_DB: ${POSTGRES_DB:-sw_app}
+    ports:
+      - "5432:5432"
+    volumes:
+      - appdb_data_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sw}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    <<: *api-image
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./apps/api/app:/srv/apps/api/app
+      - ./apps/api/tests:/srv/apps/api/tests
+      - ./packages/connectors/connectors:/srv/packages/connectors/connectors
+      - ./packages/modelrouter/modelrouter:/srv/packages/modelrouter/modelrouter
+      - ./packages/agents/sw_agents:/srv/packages/agents/sw_agents
+      - ./packages/orchestrator/orchestrator:/srv/packages/orchestrator/orchestrator
+
+  worker:
+    <<: *api-image
+    command: celery -A orchestrator.celery_app:celery_app worker --loglevel=INFO
+    volumes:
+      - ./packages/connectors/connectors:/srv/packages/connectors/connectors
+      - ./packages/modelrouter/modelrouter:/srv/packages/modelrouter/modelrouter
+      - ./packages/agents/sw_agents:/srv/packages/agents/sw_agents
+      - ./packages/orchestrator/orchestrator:/srv/packages/orchestrator/orchestrator
+
+  beat:
+    <<: *api-image
+    command: celery -A orchestrator.celery_app:celery_app beat --loglevel=INFO
+    volumes:
+      - ./packages/orchestrator/orchestrator:/srv/packages/orchestrator/orchestrator
+
+  web:
+    image: node:22-alpine
+    working_dir: /srv
+    command: sh -c "npm install && npm run dev -- --host"
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000/api/v1
+    volumes:
+      - ./apps/web:/srv
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+
+volumes:
+  appdb_data_dev:

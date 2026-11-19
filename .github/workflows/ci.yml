@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install workspace packages
+        run: |
+          pip install -e packages/connectors
+          pip install -e packages/modelrouter
+          pip install -e packages/agents
+          pip install -e packages/orchestrator
+          pip install -e apps/api[dev]
+      - name: Lint (ruff)
+        run: cd apps/api && ruff check .
+      - name: Type-check (mypy)
+        run: cd apps/api && mypy app
+      - name: Unit tests
+        run: cd apps/api && pytest
+      - name: Connector/package tests
+        run: pytest packages/connectors/tests
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm install
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
