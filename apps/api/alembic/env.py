@@ -8,9 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from alembic import context
 from app.core.config import get_settings
 from app.core.db import Base
+from app.models import data_source  # noqa: F401 - registers DataSource on Base.metadata
 
-# Phase 1 imports its SQLAlchemy models here so Base.metadata includes them, e.g.:
-#   from app.models import data_source, ai_provider, agent, agent_run, finding
+# Phase 2+ import further models here, e.g.:
+#   from app.models import ai_provider, agent, agent_run, finding
 
 config = context.config
 if config.config_file_name is not None:

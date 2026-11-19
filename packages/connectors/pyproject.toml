@@ -15,6 +15,10 @@ dependencies = [
 [project.optional-dependencies]
 bigquery = ["google-cloud-bigquery>=3.17"]
 postgres = ["asyncpg>=0.29"]
+dev = ["pytest>=8.2", "pytest-asyncio>=0.23"]
 
 [tool.setuptools.packages.find]
 include = ["connectors*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

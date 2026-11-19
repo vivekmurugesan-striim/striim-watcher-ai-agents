@@ -10,9 +10,11 @@ The full design — architecture, data model, agent catalog, wireframes, and the
 implementation plan this repo follows — lives in the design artifact produced before this code;
 ask in the session that built this repo if you need it re-shared.
 
-**Status:** Phase 0 — foundations. The stack builds and runs end to end (web ↔ api ↔
-appdb/redis, Celery worker/beat wired to Redis), but no agents, data-source adapters, or model
-routing are implemented yet. Every page in the UI says which phase fills it in.
+**Status:** Phase 1 — data layer. Settings → Data sources can add, test, and delete real
+BigQuery or PostgreSQL connections to a StriimWatcher warehouse (credentials encrypted at rest),
+backed by adapters that enforce a read-only, allowlisted SQL guard before anything reaches the
+warehouse. No agents or model routing yet — every other page in the UI says which phase fills it
+in.
 
 ## Quickstart
 
@@ -55,7 +57,7 @@ installed editable inside the API/worker image — see `apps/api/Dockerfile`.
 | Phase | Scope |
 |---|---|
 | P0 ✅ | Repo scaffold, Docker Compose, CI |
-| P1 | BigQuery + PostgreSQL adapters, Data Sources settings UI |
+| P1 ✅ | BigQuery + PostgreSQL adapters, Data Sources settings UI |
 | P2 | Agent core: registry, Celery Beat scheduling, model router, AI Providers settings UI |
 | P3 | Resource Health, Replication Pipeline, Connector Usage agents + core UI screens |
 | P4 | Cross-Table Correlator and Log & Alert Triage agents (LangGraph) |
@@ -70,4 +72,16 @@ make test-web   # tsc + vite build
 make lint-web   # eslint
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same checks on every push/PR.
+Some tests need a real PostgreSQL server reachable: the API's `data_sources` CRUD tests need
+`DATABASE_URL`, and `packages/connectors`' Postgres adapter integration tests need the standard
+libpq `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD` variables (skipped automatically if
+`PGHOST` isn't set). Against the dev stack's own `appdb` (exposed on `localhost:5432` by
+`docker-compose.dev.yml`):
+
+```bash
+DATABASE_URL=postgresql+asyncpg://sw:sw@localhost:5432/sw_app pytest apps/api/tests
+PGHOST=localhost PGPORT=5432 PGDATABASE=sw_app PGUSER=sw PGPASSWORD=sw pytest packages/connectors/tests
+```
+
+CI (`.github/workflows/ci.yml`) runs the same checks, plus these, against a Postgres service
+container, on every push/PR.
