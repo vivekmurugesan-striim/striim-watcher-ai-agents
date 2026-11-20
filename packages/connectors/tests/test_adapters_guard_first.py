@@ -6,6 +6,7 @@ connection error instead of GuardedSqlError, and fail loudly either way.
 """
 
 import pytest
+
 from connectors.bigquery import BigQueryAdapter
 from connectors.postgres import PostgresAdapter
 from connectors.sql_guard import GuardedSqlError

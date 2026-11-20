@@ -10,11 +10,14 @@ The full design — architecture, data model, agent catalog, wireframes, and the
 implementation plan this repo follows — lives in the design artifact produced before this code;
 ask in the session that built this repo if you need it re-shared.
 
-**Status:** Phase 2 — agent core. The Agents, AI Providers, and Findings machinery all work end
-to end — schedule/enable an agent, run it on demand, Celery Beat dispatches due agents off their
-own cron expression, results land as `agent_runs`/`findings` rows — but the `agents` table is
-empty until Phase 3 ships the first real one. Settings → Data sources and AI providers add, test,
-and delete real BigQuery/PostgreSQL connections and LLM provider keys, both encrypted at rest.
+**Status:** Phase 3 (in progress) — the first real agent. **Resource Health** watches
+`striim_mon_node_cluster` for sustained high CPU, low/declining free memory, and Striim version
+skew across nodes, phrases what it finds via one batched LLM call (falling back to plain factual
+text if that call fails — monitoring shouldn't go dark because a model API hiccuped), and persists
+the results as `findings`. Resources and Findings show real, live results; Pipelines and
+Connectors are still placeholders — their agents land next. Settings → Data sources and AI
+providers add, test, and delete real BigQuery/PostgreSQL connections and LLM provider keys, both
+encrypted at rest.
 
 ## Quickstart
 
@@ -48,7 +51,8 @@ packages/
                     StriimWatcher warehouse itself (that's `connectors`, below)
   connectors/      Read-only warehouse adapters (BigQuery / PostgreSQL) + the guarded SQL tool
   modelrouter/      LiteLLM-based, provider-agnostic LLM access
-  agents/          BaseAgent interface + registry; built-in agents land in Phase 3/4
+  agents/          BaseAgent interface + registry + sw_agents.builtin (the shipped agents —
+                    Resource Health so far; Replication Pipeline and Connector Usage next)
   orchestrator/     Celery app (worker + beat): syncs the agent registry into the `agents`
                     table, dispatches whichever agents are due against their own cron
                     expression, and runs them — persisting `agent_runs` + `findings`
@@ -64,18 +68,21 @@ installed editable inside the API/worker image — see `apps/api/Dockerfile`.
 | P0 ✅ | Repo scaffold, Docker Compose, CI |
 | P1 ✅ | BigQuery + PostgreSQL adapters, Data Sources settings UI |
 | P2 ✅ | Agent core: registry sync, Celery Beat dynamic scheduling, model router, AI Providers + Agents UI |
-| P3 | Resource Health, Replication Pipeline, Connector Usage agents + core UI screens |
+| P3 🚧 | Resource Health ✅, Replication Pipeline, Connector Usage agents + core UI screens |
 | P4 | Cross-Table Correlator and Log & Alert Triage agents (LangGraph) |
 | P5 | Budgets, audit log, auth, production Compose profile |
 
 ## Tests & linting
 
 ```bash
-make test-api     # pytest, from a venv with apps/api[dev] installed
-make lint-api     # ruff + mypy
-make test-appdb   # pytest, from a venv with packages/appdb[dev] installed
-make test-web     # tsc + vite build
-make lint-web     # eslint
+make test-api         # pytest, from a venv with apps/api[dev] installed
+make lint-api         # ruff + mypy for apps/api
+make lint-packages    # ruff + mypy for every packages/* workspace package
+make test-appdb       # pytest, from a venv with packages/appdb[dev] installed
+make test-agents      # pytest, from a venv with packages/agents[dev] installed
+make test-orchestrator  # pytest, from a venv with packages/orchestrator[dev] installed
+make test-web         # tsc + vite build
+make lint-web         # eslint
 ```
 
 Some tests need a real PostgreSQL server reachable: the API's `data_sources` CRUD tests need
@@ -88,11 +95,16 @@ libpq `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD` variables (skipped au
 DATABASE_URL=postgresql+asyncpg://sw:sw@localhost:5432/sw_app pytest apps/api/tests
 DATABASE_URL=postgresql+asyncpg://sw:sw@localhost:5432/sw_app pytest packages/orchestrator/tests
 PGHOST=localhost PGPORT=5432 PGDATABASE=sw_app PGUSER=sw PGPASSWORD=sw pytest packages/connectors/tests
+PGHOST=localhost PGPORT=5432 PGDATABASE=sw_app PGUSER=sw PGPASSWORD=sw pytest packages/agents/tests
 ```
 
 `packages/orchestrator`'s tests call `run_agent`'s and `dispatch_due_agents`'s underlying async
 functions directly (no Celery broker needed) against a couple of minimal test-only agents
-registered in its `conftest.py` — never the real Phase 3/4 business agents.
+registered in its `conftest.py` — never the real business agents. `packages/agents`' Resource
+Health tests seed a real `striim_mon_node_cluster`-shaped table and run the actual agent against
+it through a real `PostgresAdapter`; only the LLM phrasing call is a double (no API key needed),
+used to verify both the happy path and that an LLM failure falls back to plain factual text
+instead of losing the finding.
 
 CI (`.github/workflows/ci.yml`) runs the same checks, plus these, against a Postgres service
 container, on every push/PR.

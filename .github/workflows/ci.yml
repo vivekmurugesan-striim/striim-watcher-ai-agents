@@ -42,16 +42,25 @@ jobs:
           pip install -e packages/agents
           pip install -e "packages/orchestrator[dev]"
           pip install -e apps/api[dev]
-      - name: Lint (ruff)
+      - name: Lint (ruff) — api
         run: cd apps/api && ruff check .
-      - name: Type-check (mypy)
+      - name: Lint (ruff) — packages
+        run: ruff check packages
+      - name: Type-check (mypy) — api
         run: cd apps/api && mypy app
+      - name: Type-check (mypy) — packages
+        run: >
+          mypy --ignore-missing-imports
+          packages/appdb/appdb packages/connectors/connectors packages/modelrouter/modelrouter
+          packages/agents/sw_agents packages/orchestrator/orchestrator
       - name: Unit tests
         run: cd apps/api && pytest
       - name: Connector/package tests
         run: pytest packages/connectors/tests
       - name: Appdb package tests
         run: pytest packages/appdb/tests
+      - name: Agents package tests
+        run: pytest packages/agents/tests
       - name: Orchestrator package tests
         run: pytest packages/orchestrator/tests
 

@@ -8,6 +8,7 @@ from connectors.builtin import register_builtin_adapters
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from orchestrator.registry_sync import sync_agents_from_registry
+from sw_agents.builtin import register_builtin_agents
 
 from app.api.v1.router import api_router
 
@@ -22,6 +23,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # accepting traffic.
     assert_secret_key_is_safe()
     register_builtin_adapters()
+    register_builtin_agents()
     await sync_agents_from_registry()
     yield
 

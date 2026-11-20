@@ -22,11 +22,13 @@ from modelrouter.router import ModelRouter
 from modelrouter.types import ProviderConfig, ProviderKind
 from sqlalchemy import select
 from sw_agents.base import AgentContext
+from sw_agents.builtin import register_builtin_agents
 from sw_agents.registry import get_agent
 
 from orchestrator.celery_app import celery_app
 
 register_builtin_adapters()
+register_builtin_agents()
 
 
 @celery_app.task(name="orchestrator.run_agent")
