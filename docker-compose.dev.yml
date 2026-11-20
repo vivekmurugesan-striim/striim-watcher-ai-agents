@@ -79,7 +79,8 @@ services:
 
   worker:
     <<: *api-image
-    command: celery -A orchestrator.celery_app:celery_app worker --loglevel=INFO
+    # See docker-compose.yml for why this is bounded rather than the default.
+    command: celery -A orchestrator.celery_app:celery_app worker --loglevel=INFO --concurrency=4
     volumes:
       - ./packages/appdb/appdb:/srv/packages/appdb/appdb
       - ./packages/connectors/connectors:/srv/packages/connectors/connectors
@@ -91,6 +92,13 @@ services:
     <<: *api-image
     command: celery -A orchestrator.celery_app:celery_app beat --loglevel=INFO
     volumes:
+      # beat's `include=[...]` (see celery_app.py) pulls in orchestrator.tasks
+      # too, which transitively needs all of these — not just orchestrator
+      # itself — so this mirrors `worker`'s mounts exactly.
+      - ./packages/appdb/appdb:/srv/packages/appdb/appdb
+      - ./packages/connectors/connectors:/srv/packages/connectors/connectors
+      - ./packages/modelrouter/modelrouter:/srv/packages/modelrouter/modelrouter
+      - ./packages/agents/sw_agents:/srv/packages/agents/sw_agents
       - ./packages/orchestrator/orchestrator:/srv/packages/orchestrator/orchestrator
 
   web:

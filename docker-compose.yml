@@ -60,7 +60,12 @@ services:
 
   worker:
     <<: *api-image
-    command: celery -A orchestrator.celery_app:celery_app worker --loglevel=INFO
+    # Bounded rather than the default (one process per CPU core): each process
+    # holds its own app-DB connection pool (see packages/appdb/appdb/db.py),
+    # and this workload is I/O-bound on the warehouse/LLM, not CPU-bound, so
+    # high process-level parallelism buys little while easily exhausting
+    # Postgres's connection limit.
+    command: celery -A orchestrator.celery_app:celery_app worker --loglevel=INFO --concurrency=4
 
   beat:
     <<: *api-image

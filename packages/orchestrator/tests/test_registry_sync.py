@@ -3,8 +3,9 @@ from __future__ import annotations
 import pytest
 from appdb import async_session_maker
 from appdb.models import Agent
-from orchestrator.registry_sync import sync_agents_from_registry
 from sqlalchemy import select
+
+from orchestrator.registry_sync import sync_agents_from_registry
 
 pytestmark = pytest.mark.asyncio
 

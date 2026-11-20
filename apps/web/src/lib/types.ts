@@ -104,3 +104,21 @@ export interface AgentRun {
   cost_estimate_usd: number | null;
   error: string | null;
 }
+
+export type Severity = "critical" | "warning" | "info";
+export type FindingStatus = "new" | "ack" | "snoozed" | "resolved";
+
+export interface Finding {
+  id: string;
+  agent_run_id: string;
+  severity: Severity;
+  entity_type: string;
+  entity_name: string;
+  title: string;
+  summary: string;
+  recommended_action: string | null;
+  evidence: Record<string, unknown>;
+  status: FindingStatus;
+  created_at: string;
+  updated_at: string;
+}

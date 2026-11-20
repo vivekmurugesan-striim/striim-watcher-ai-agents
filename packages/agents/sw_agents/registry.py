@@ -1,13 +1,11 @@
 """In-process registry of agent classes, keyed by ``BaseAgent.key``.
 
-Empty at Phase 0 — the five built-in agents (Resource Health, Replication
-Pipeline, Connector Usage, Cross-Table Correlator, Log & Alert Triage) register
-themselves here as they're implemented in Phase 3/4, e.g.::
-
-    from sw_agents import register
-    from sw_agents.builtin.resource_health import ResourceHealthAgent
-
-    register(ResourceHealthAgent)
+The five built-in agents (Resource Health, Replication Pipeline, Connector
+Usage, Cross-Table Correlator, Log & Alert Triage) register themselves here
+as they land — see ``sw_agents.builtin.register_builtin_agents``, called once
+at API/worker startup. Re-registering the exact same class is a harmless
+no-op (useful under ``--reload``); a different class claiming an
+already-used key is a real conflict and raises.
 """
 
 from __future__ import annotations
@@ -18,8 +16,11 @@ _REGISTRY: dict[str, type[BaseAgent]] = {}
 
 
 def register(agent_cls: type[BaseAgent]) -> type[BaseAgent]:
-    if agent_cls.key in _REGISTRY:
-        raise ValueError(f"agent key {agent_cls.key!r} is already registered")
+    existing = _REGISTRY.get(agent_cls.key)
+    if existing is not None and existing is not agent_cls:
+        raise ValueError(
+            f"agent key {agent_cls.key!r} is already registered to {existing.__qualname__}"
+        )
     _REGISTRY[agent_cls.key] = agent_cls
     return agent_cls
 

@@ -5,6 +5,12 @@ construction) is expected to carry: ``project_id``, ``dataset`` (the dataset
 holding ``striim_mon_*``, e.g. ``striim_watcher_metadata``), and
 ``credentials`` (the service-account key, as a JSON string).
 
+Every query runs with the configured ``dataset`` as its default dataset, so
+agent SQL can reference tables as plain ``striim_mon_node_cluster`` rather
+than hardcoding a dataset name — the same query works regardless of which
+dataset this warehouse's mon.* tables actually live in (mirrors how
+``PostgresAdapter`` sets ``search_path`` for the same reason).
+
 The google-cloud-bigquery client is synchronous, so every call here runs it
 in a worker thread via :func:`asyncio.to_thread` rather than blocking the
 event loop.
@@ -34,6 +40,9 @@ class BigQueryAdapter(DataSourceAdapter):
         credentials = service_account.Credentials.from_service_account_info(info)
         project_id = self.config.get("project_id") or info.get("project_id")
         return bigquery.Client(project=project_id, credentials=credentials)
+
+    def _default_dataset(self, client: bigquery.Client) -> bigquery.DatasetReference:
+        return bigquery.DatasetReference(client.project, self.config["dataset"])
 
     async def test_connection(self) -> None:
         await asyncio.to_thread(self._test_connection_sync)
@@ -65,10 +74,14 @@ class BigQueryAdapter(DataSourceAdapter):
         max_bytes_scanned: int | None,
     ) -> QueryResult:
         client = self._client()
+        default_dataset = self._default_dataset(client)
 
         if max_bytes_scanned is not None:
             dry_run_job = client.query(
-                sql, job_config=bigquery.QueryJobConfig(dry_run=True, use_query_cache=False)
+                sql,
+                job_config=bigquery.QueryJobConfig(
+                    dry_run=True, use_query_cache=False, default_dataset=default_dataset
+                ),
             )
             if dry_run_job.total_bytes_processed > max_bytes_scanned:
                 raise GuardedSqlError(
@@ -77,7 +90,7 @@ class BigQueryAdapter(DataSourceAdapter):
                 )
 
         start = time.monotonic()
-        job = client.query(sql)
+        job = client.query(sql, job_config=bigquery.QueryJobConfig(default_dataset=default_dataset))
         result = job.result(timeout=timeout_seconds, max_results=row_limit)
         rows = [dict(row.items()) for row in result]
         duration_ms = int((time.monotonic() - start) * 1000)

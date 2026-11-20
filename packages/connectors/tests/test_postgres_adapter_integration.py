@@ -12,6 +12,7 @@ import uuid
 
 import asyncpg
 import pytest
+
 from connectors.postgres import PostgresAdapter
 
 pytestmark = [
@@ -88,3 +89,22 @@ async def test_run_query_respects_row_limit(seeded_table: str):
 async def test_list_tables_finds_the_seeded_table(seeded_table: str):
     tables = await PostgresAdapter(config=_config()).list_tables()
     assert seeded_table in tables
+
+
+async def test_unqualified_table_names_resolve_via_the_configured_schema():
+    """search_path is set from config["schema"] on every connection, so agent
+    SQL never has to hardcode a schema name that may differ per data source."""
+    conn = await _raw_connection()
+    schema = f"striim_mon_test_schema_{uuid.uuid4().hex[:8]}"
+    table_name = f"striim_mon_test_{uuid.uuid4().hex[:8]}"
+    await conn.execute(f"CREATE SCHEMA {schema}")
+    await conn.execute(f"CREATE TABLE {schema}.{table_name} (id int, appname text)")
+    await conn.execute(f"INSERT INTO {schema}.{table_name} VALUES (1, 'in-custom-schema')")
+    try:
+        adapter = PostgresAdapter(config={**_config(), "schema": schema})
+        result = await adapter.run_query(f"SELECT * FROM {table_name}")  # no schema qualifier
+        assert result.row_count == 1
+        assert result.rows[0]["appname"] == "in-custom-schema"
+    finally:
+        await conn.execute(f"DROP SCHEMA {schema} CASCADE")
+        await conn.close()

@@ -1,4 +1,5 @@
 import pytest
+
 from appdb import security
 from appdb.config import Settings
 from appdb.security import (

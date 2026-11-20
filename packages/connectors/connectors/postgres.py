@@ -2,8 +2,14 @@
 
 ``config`` (merged with the decrypted credential by the caller before
 construction) is expected to carry: ``host``, ``port`` (default 5432),
-``database``, ``user``, ``schema`` (default ``"mon"`` — used only by
-:meth:`list_tables`), and ``credentials`` (the connection password).
+``database``, ``user``, ``schema`` (default ``"mon"``), and ``credentials``
+(the connection password).
+
+Every connection sets ``search_path`` to the configured ``schema``, so agent
+SQL can reference tables as plain ``striim_mon_node_cluster`` rather than
+hardcoding a schema name that may differ per data source — the same query
+works whether this warehouse's mon.* tables live in a schema called ``mon``,
+``public``, or anything else.
 """
 
 from __future__ import annotations
@@ -23,7 +29,7 @@ class PostgresAdapter(DataSourceAdapter):
         return "postgres"
 
     async def _connect(self) -> asyncpg.Connection:
-        return await asyncpg.connect(
+        conn = await asyncpg.connect(
             host=self.config["host"],
             port=self.config.get("port", 5432),
             database=self.config["database"],
@@ -31,6 +37,11 @@ class PostgresAdapter(DataSourceAdapter):
             password=self.config.get("credentials"),
             timeout=10,
         )
+        schema = self.config.get("schema", "mon")
+        # set_config (not `SET search_path TO ...`) so the schema name can be
+        # bound as a real parameter instead of interpolated into the SQL text.
+        await conn.execute("SELECT set_config('search_path', $1, false)", schema)
+        return conn
 
     async def test_connection(self) -> None:
         conn = await self._connect()

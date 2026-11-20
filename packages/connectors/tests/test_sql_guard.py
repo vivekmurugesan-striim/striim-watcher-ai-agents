@@ -1,4 +1,5 @@
 import pytest
+
 from connectors.sql_guard import GuardedSqlError, validate_select_only
 
 

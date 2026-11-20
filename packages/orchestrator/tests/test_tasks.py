@@ -4,10 +4,11 @@ import pytest
 from appdb import async_session_maker, get_settings
 from appdb.models import Agent, AgentRun, AIProvider, DataSource, Finding
 from appdb.security import encrypt_secret
-from orchestrator import tasks
-from orchestrator.registry_sync import sync_agents_from_registry
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
+
+from orchestrator import tasks
+from orchestrator.registry_sync import sync_agents_from_registry
 
 pytestmark = pytest.mark.asyncio
 
