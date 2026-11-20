@@ -11,7 +11,7 @@ COPY packages/connectors packages/connectors
 COPY packages/modelrouter packages/modelrouter
 COPY packages/agents packages/agents
 COPY packages/orchestrator packages/orchestrator
-RUN pip install -e packages/connectors -e packages/modelrouter -e packages/agents -e packages/orchestrator
+RUN pip install -e "packages/connectors[bigquery,postgres]" -e packages/modelrouter -e packages/agents -e packages/orchestrator
 
 COPY apps/api apps/api
 WORKDIR /srv/apps/api
