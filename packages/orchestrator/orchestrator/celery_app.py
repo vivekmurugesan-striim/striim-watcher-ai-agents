@@ -1,24 +1,32 @@
 """Celery app shared by the ``worker`` and ``beat`` services.
 
-Phase 0 wires up the broker/backend and a liveness task so the Docker Compose
-stack can prove worker ↔ redis ↔ beat connectivity end to end. ``beat_schedule``
-is intentionally empty here — Phase 2 replaces it with a ``DatabaseScheduler``
-(or an equivalent periodic loader) that reads ``agents.schedule_cron`` from the
-app DB, so schedules are editable from Settings without redeploying.
+The actual task bodies live in ``orchestrator.tasks`` (``run_agent``) and
+``orchestrator.scheduler`` (``dispatch_due_agents``) — listed in ``include``
+below so a worker/beat process started as ``celery -A
+orchestrator.celery_app:celery_app`` picks up their ``@celery_app.task``
+registrations, which importing this module alone wouldn't trigger.
 """
 
 from __future__ import annotations
 
+import asyncio
 import os
 
 from celery import Celery
+from celery.signals import worker_ready
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
+
+#: How often the dynamic dispatcher checks every enabled agent's own cron
+#: expression (see ``orchestrator.scheduler``) — not how often any individual
+#: agent runs.
+DISPATCH_INTERVAL_SECONDS = 15.0
 
 celery_app = Celery(
     "striim_watcher_agents",
     broker=REDIS_URL,
     backend=REDIS_URL,
+    include=["orchestrator.tasks", "orchestrator.scheduler"],
 )
 
 celery_app.conf.update(
@@ -27,7 +35,12 @@ celery_app.conf.update(
     result_serializer="json",
     timezone="UTC",
     enable_utc=True,
-    beat_schedule={},  # populated from the `agents` table starting Phase 2
+    beat_schedule={
+        "dispatch-due-agents": {
+            "task": "orchestrator.dispatch_due_agents",
+            "schedule": DISPATCH_INTERVAL_SECONDS,
+        },
+    },
 )
 
 
@@ -36,12 +49,11 @@ def ping() -> str:
     return "pong"
 
 
-@celery_app.task(name="orchestrator.run_agent")
-def run_agent(agent_key: str, data_source_id: str) -> None:
-    """Entry point Celery Beat (or an on-demand API call) invokes per agent run.
+@worker_ready.connect
+def _sync_agents_on_worker_ready(**_kwargs: object) -> None:
+    # The API's own startup does this too; also doing it here means a worker
+    # started before (or without) the API still gets an up-to-date `agents`
+    # table before `dispatch_due_agents` or `run_agent` ever reads from it.
+    from orchestrator.registry_sync import sync_agents_from_registry
 
-    Stubbed in Phase 0 — Phase 2 wires this to ``sw_agents.get_agent``, builds an
-    ``AgentContext`` from the given data source + the agent's configured model
-    provider, runs it, and persists an ``agent_runs`` row plus any ``findings``.
-    """
-    raise NotImplementedError("agent execution lands in Phase 2 — see sw_agents.registry")
+    asyncio.run(sync_agents_from_registry())

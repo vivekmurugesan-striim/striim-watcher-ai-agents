@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -42,7 +42,7 @@ class AgentContext:
     data_source: DataSourceAdapter
     model_router: ModelRouter
     params: dict[str, Any] = field(default_factory=dict)
-    triggered_at: datetime = field(default_factory=datetime.utcnow)
+    triggered_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 class BaseAgent(ABC):

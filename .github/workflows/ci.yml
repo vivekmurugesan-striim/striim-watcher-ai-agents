@@ -40,7 +40,7 @@ jobs:
           pip install -e "packages/connectors[bigquery,postgres,dev]"
           pip install -e packages/modelrouter
           pip install -e packages/agents
-          pip install -e packages/orchestrator
+          pip install -e "packages/orchestrator[dev]"
           pip install -e apps/api[dev]
       - name: Lint (ruff)
         run: cd apps/api && ruff check .
@@ -52,6 +52,8 @@ jobs:
         run: pytest packages/connectors/tests
       - name: Appdb package tests
         run: pytest packages/appdb/tests
+      - name: Orchestrator package tests
+        run: pytest packages/orchestrator/tests
 
   web:
     runs-on: ubuntu-latest
