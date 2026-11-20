@@ -9,8 +9,20 @@ description = "Celery worker/beat wiring that runs agents on schedule."
 requires-python = ">=3.12"
 dependencies = [
     "celery[redis]>=5.4",
+    "croniter>=2.0",
     "sw-agents",
+    "sw-appdb",
+    "sw-connectors",
+    "sw-modelrouter",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.2", "pytest-asyncio>=0.23"]
 
 [tool.setuptools.packages.find]
 include = ["orchestrator*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"

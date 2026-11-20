@@ -64,3 +64,43 @@ export interface AIProviderCreate {
   api_key?: string | null;
   is_default: boolean;
 }
+
+export interface Agent {
+  id: string;
+  key: string;
+  name: string;
+  category: string;
+  enabled: boolean;
+  schedule_cron: string;
+  data_source_id: string | null;
+  ai_provider_id: string | null;
+  model: string | null;
+  budget_usd: number | null;
+  params: Record<string, unknown>;
+  is_registered: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentUpdate {
+  enabled?: boolean;
+  schedule_cron?: string;
+  data_source_id?: string | null;
+  ai_provider_id?: string | null;
+  model?: string | null;
+  budget_usd?: number | null;
+}
+
+export type AgentRunStatus = "running" | "success" | "error";
+
+export interface AgentRun {
+  id: string;
+  agent_id: string;
+  status: AgentRunStatus;
+  started_at: string;
+  finished_at: string | null;
+  tokens_used: number | null;
+  bytes_scanned: number | null;
+  cost_estimate_usd: number | null;
+  error: string | null;
+}

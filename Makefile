@@ -1,4 +1,4 @@
-.PHONY: up down dev dev-down logs test-api lint-api test-appdb test-web lint-web
+.PHONY: up down dev dev-down logs test-api lint-api test-appdb test-orchestrator test-web lint-web
 
 up:            ## Build and run the full stack (http://localhost:8080)
 	docker compose up -d --build
@@ -23,6 +23,9 @@ lint-api:
 
 test-appdb:      ## Run appdb package tests (needs a venv with packages/appdb[dev] installed)
 	pytest packages/appdb/tests
+
+test-orchestrator:  ## Run orchestrator package tests (needs a venv with packages/orchestrator[dev] installed)
+	pytest packages/orchestrator/tests
 
 test-web:
 	cd apps/web && npm run typecheck && npm run build

@@ -6,12 +6,31 @@ import pytest
 from appdb import Base, async_session_maker, engine
 from connectors.builtin import register_builtin_adapters
 from httpx import ASGITransport, AsyncClient
+from orchestrator.registry_sync import sync_agents_from_registry
+from sw_agents.base import AgentContext, BaseAgent, Finding, Severity
+from sw_agents.registry import register
 
 from app.main import app
 
 # httpx's ASGITransport doesn't run the app's lifespan (where this normally
 # happens), so the adapter registry would otherwise stay empty for every test.
 register_builtin_adapters()
+
+
+class APITestAgent(BaseAgent):
+    """Registered once so /agents tests have a real row to exercise — never
+    one of the Phase 3/4 business agents, just enough to prove the API path."""
+
+    key = "api-test-agent"
+    name = "API Test Agent"
+    category = "test"
+    default_schedule_cron = "*/5 * * * *"
+
+    async def run(self, ctx: AgentContext) -> list[Finding]:
+        return [Finding(severity=Severity.INFO, entity_type="test", entity_name="x", title="t", summary="s")]
+
+
+register(APITestAgent)
 
 
 @pytest.fixture(scope="session")
@@ -49,6 +68,7 @@ async def db_clean(db_schema: None) -> AsyncIterator[None]:
 
 @pytest.fixture
 async def client(db_clean: None) -> AsyncIterator[AsyncClient]:
+    await sync_agents_from_registry()  # db_clean wipes `agents` after every test; resync before each
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
