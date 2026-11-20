@@ -9,12 +9,18 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.core.security import assert_secret_key_is_safe
 
 settings = get_settings()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Fails fast at startup rather than on the first request that happens to
+    # touch a secret — same check `encrypt_secret`/`decrypt_secret` run lazily,
+    # called here too so a misconfigured deployment never gets as far as
+    # accepting traffic.
+    assert_secret_key_is_safe()
     register_builtin_adapters()
     yield
 
