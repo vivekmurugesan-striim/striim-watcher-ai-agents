@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from connectors.config_validation import InvalidDataSourceConfigError, validate_data_source_config
 from connectors.registry import create_adapter
+from connectors.types import DataSourceKind
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -71,6 +73,10 @@ async def update_data_source(
     if payload.name is not None:
         data_source.name = payload.name
     if payload.config is not None:
+        try:
+            validate_data_source_config(DataSourceKind(data_source.kind), payload.config)
+        except InvalidDataSourceConfigError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         data_source.config = payload.config
     if payload.credentials is not None:
         data_source.credentials_encrypted = encrypt_secret(payload.credentials)
