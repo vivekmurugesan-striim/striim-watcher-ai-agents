@@ -10,6 +10,20 @@ import type {
   TestConnectionResult,
 } from "../../lib/types";
 
+// Mirrors connectors.config_validation's GCP project ID check — catching this
+// before submit turns a round trip to a 400 (or, if it slipped past our own
+// validation too, a cryptic BigQuery API error) into an inline hint instead.
+const PROJECT_ID_PATTERN = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
+
+function validateProjectId(projectId: string): string | null {
+  if (PROJECT_ID_PATTERN.test(projectId)) return null;
+  const looksLikeDisplayName = projectId !== projectId.toLowerCase();
+  const hint = looksLikeDisplayName
+    ? " That looks like a project name rather than a project ID — find the real one in IAM & Admin → Settings."
+    : "";
+  return `'${projectId}' isn't a valid GCP project ID (6-30 lowercase letters, digits or hyphens, starting with a letter).${hint}`;
+}
+
 export default function DataSourcesTab() {
   const queryClient = useQueryClient();
   const dataSourcesQuery = useQuery({
@@ -65,6 +79,15 @@ export default function DataSourcesTab() {
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setFormError(null);
+
+    if (kind === "bigquery") {
+      const projectIdError = validateProjectId(projectId);
+      if (projectIdError) {
+        setFormError(projectIdError);
+        return;
+      }
+    }
+
     const config = kind === "bigquery" ? { project_id: projectId, dataset } : { host, port, database, user, schema };
     createMutation.mutate({ name, kind, config, credentials, is_default: isDefault });
   }
@@ -116,12 +139,15 @@ export default function DataSourcesTab() {
           {kind === "bigquery" ? (
             <div className="flex gap-3">
               <label className="flex-1 text-sm">
-                <span className="mb-1 block text-slate-500 dark:text-slate-400">Project ID</span>
+                <span className="mb-1 block text-slate-500 dark:text-slate-400">
+                  Project ID <span className="font-normal text-slate-400">(not the project name)</span>
+                </span>
                 <input
                   required
                   value={projectId}
                   onChange={(e) => setProjectId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-transparent px-2.5 py-1.5 dark:border-slate-700"
+                  placeholder="my-project-123"
+                  className="w-full rounded-lg border border-slate-200 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-slate-700"
                 />
               </label>
               <label className="flex-1 text-sm">
