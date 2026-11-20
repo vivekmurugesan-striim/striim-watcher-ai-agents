@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import pytest
+from appdb import get_settings
 from httpx import AsyncClient
 from sqlalchemy.engine import make_url
-
-from app.core.config import get_settings
 
 pytestmark = pytest.mark.asyncio
 

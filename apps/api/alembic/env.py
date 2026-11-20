@@ -3,15 +3,14 @@ from __future__ import annotations
 import asyncio
 from logging.config import fileConfig
 
+from appdb import (
+    Base,
+    get_settings,
+    models,  # noqa: F401 - importing the package registers every model on Base.metadata
+)
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from alembic import context
-from app.core.config import get_settings
-from app.core.db import Base
-from app.models import data_source  # noqa: F401 - registers DataSource on Base.metadata
-
-# Phase 2+ import further models here, e.g.:
-#   from app.models import ai_provider, agent, agent_run, finding
 
 config = context.config
 if config.config_file_name is not None:

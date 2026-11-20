@@ -43,6 +43,9 @@ apps/
   api/            FastAPI backend — REST + WS, SQLAlchemy app DB, Alembic migrations
   web/             React + Vite + TypeScript frontend (Tailwind)
 packages/
+  appdb/           Settings, secret encryption, and SQLAlchemy models for the app's own
+                    database — shared by the API and the orchestrator, never the
+                    StriimWatcher warehouse itself (that's `connectors`, below)
   connectors/      Read-only warehouse adapters (BigQuery / PostgreSQL) + the guarded SQL tool
   modelrouter/      LiteLLM-based, provider-agnostic LLM access
   agents/          BaseAgent interface + registry; built-in agents land in Phase 3/4
@@ -66,10 +69,11 @@ installed editable inside the API/worker image — see `apps/api/Dockerfile`.
 ## Tests & linting
 
 ```bash
-make test-api   # pytest, from a venv with apps/api[dev] installed
-make lint-api   # ruff + mypy
-make test-web   # tsc + vite build
-make lint-web   # eslint
+make test-api     # pytest, from a venv with apps/api[dev] installed
+make lint-api     # ruff + mypy
+make test-appdb   # pytest, from a venv with packages/appdb[dev] installed
+make test-web     # tsc + vite build
+make lint-web     # eslint
 ```
 
 Some tests need a real PostgreSQL server reachable: the API's `data_sources` CRUD tests need

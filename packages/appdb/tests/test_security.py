@@ -1,8 +1,7 @@
 import pytest
-
-from app.core import security
-from app.core.config import Settings
-from app.core.security import (
+from appdb import security
+from appdb.config import Settings
+from appdb.security import (
     InsecureSecretKeyError,
     assert_secret_key_is_safe,
     decrypt_secret,

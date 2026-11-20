@@ -3,13 +3,12 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from appdb import assert_secret_key_is_safe, get_settings
 from connectors.builtin import register_builtin_adapters
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
-from app.core.config import get_settings
-from app.core.security import assert_secret_key_is_safe
 
 settings = get_settings()
 
