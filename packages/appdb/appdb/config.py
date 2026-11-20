@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://sw:sw@appdb:5432/sw_app"
     redis_url: str = "redis://redis:6379/0"
 
+    #: Used only by the API's CORS middleware — read here too (rather than kept
+    #: API-local) so every process shares one Settings model and one .env.
     cors_allow_origins: list[str] = ["http://localhost:5173"]
 
 

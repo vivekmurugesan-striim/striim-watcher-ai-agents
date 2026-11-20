@@ -7,11 +7,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /srv
 
 # Install the workspace packages first (better layer caching than copying everything up front).
+COPY packages/appdb packages/appdb
 COPY packages/connectors packages/connectors
 COPY packages/modelrouter packages/modelrouter
 COPY packages/agents packages/agents
 COPY packages/orchestrator packages/orchestrator
-RUN pip install -e "packages/connectors[bigquery,postgres]" -e packages/modelrouter -e packages/agents -e packages/orchestrator
+RUN pip install -e packages/appdb -e "packages/connectors[bigquery,postgres]" -e packages/modelrouter -e packages/agents -e packages/orchestrator
 
 COPY apps/api apps/api
 WORKDIR /srv/apps/api

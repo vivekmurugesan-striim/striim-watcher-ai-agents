@@ -1,10 +1,10 @@
 """Encryption at rest for secrets stored in the app DB: warehouse credentials
-(``data_sources.credentials_encrypted``) and, from Phase 2, LLM API keys.
+(``data_sources.credentials_encrypted``) and LLM provider API keys
+(``ai_providers.api_key_encrypted``).
 
-Never log a decrypted value. The API layer never returns one either — reads
-omit the credential field entirely rather than returning a masked form (see
-``mask_secret`` below for where a masked form is still useful, e.g. a future
-"last saved: ...1234" hint in the UI).
+Never log a decrypted value. Warehouse credentials are never returned by the
+API at all; AI provider keys are shown as a masked suffix (``mask_secret``)
+so the UI can confirm a key was saved without ever re-displaying it.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import logging
 
 from cryptography.fernet import Fernet
 
-from app.core.config import get_settings
+from appdb.config import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -41,9 +41,9 @@ _checked = False
 def assert_secret_key_is_safe() -> None:
     """Fails fast (or warns, in development) if APP_SECRET_KEY was never
     changed from its published default. Idempotent and cheap to call from
-    every process that might touch secrets (the API's startup, and — from
-    Phase 2, when agents start decrypting warehouse credentials — Celery
-    worker/beat startup too), not just once from a single entry point.
+    every process that might touch secrets — the API's startup, and the
+    Celery worker/beat startup too, since both decrypt warehouse/provider
+    credentials.
     """
     global _checked
     if _checked:

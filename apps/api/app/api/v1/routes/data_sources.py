@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from appdb import get_db
+from appdb.models import DataSource
+from appdb.security import decrypt_secret, encrypt_secret
 from connectors.config_validation import InvalidDataSourceConfigError, validate_data_source_config
 from connectors.registry import create_adapter
 from connectors.types import DataSourceKind
@@ -7,9 +10,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import get_db
-from app.core.security import decrypt_secret, encrypt_secret
-from app.models.data_source import DataSource
 from app.schemas.data_source import (
     DataSourceCreate,
     DataSourceRead,

@@ -57,6 +57,7 @@ services:
     command: alembic upgrade head
     volumes:
       - ./apps/api/alembic:/srv/apps/api/alembic
+      - ./packages/appdb/appdb:/srv/packages/appdb/appdb
     depends_on:
       appdb:
         condition: service_healthy
@@ -70,6 +71,7 @@ services:
       - ./apps/api/app:/srv/apps/api/app
       - ./apps/api/tests:/srv/apps/api/tests
       - ./apps/api/alembic:/srv/apps/api/alembic
+      - ./packages/appdb/appdb:/srv/packages/appdb/appdb
       - ./packages/connectors/connectors:/srv/packages/connectors/connectors
       - ./packages/modelrouter/modelrouter:/srv/packages/modelrouter/modelrouter
       - ./packages/agents/sw_agents:/srv/packages/agents/sw_agents
@@ -79,6 +81,7 @@ services:
     <<: *api-image
     command: celery -A orchestrator.celery_app:celery_app worker --loglevel=INFO
     volumes:
+      - ./packages/appdb/appdb:/srv/packages/appdb/appdb
       - ./packages/connectors/connectors:/srv/packages/connectors/connectors
       - ./packages/modelrouter/modelrouter:/srv/packages/modelrouter/modelrouter
       - ./packages/agents/sw_agents:/srv/packages/agents/sw_agents

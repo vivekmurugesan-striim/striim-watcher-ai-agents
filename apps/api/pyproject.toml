@@ -10,14 +10,12 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
-    "pydantic-settings>=2.4",
     "sqlalchemy[asyncio]>=2.0",
-    "asyncpg>=0.29",
     "alembic>=1.13",
-    "cryptography>=43.0",
     "python-multipart>=0.0.9",
     "redis>=5.0",
     # local workspace packages — installed editable, see ../../Makefile / Dockerfile
+    "sw-appdb",
     "sw-connectors[bigquery,postgres]",
     "sw-modelrouter",
     "sw-agents",
@@ -47,7 +45,7 @@ ignore = ["B008"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 # One event loop for the whole session: the DB engine is a module-level singleton
-# (app.core.db.engine), so reusing it across per-test event loops breaks asyncpg's
+# (appdb.db.engine), so reusing it across per-test event loops breaks asyncpg's
 # connections with "Event loop is closed" on teardown.
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"

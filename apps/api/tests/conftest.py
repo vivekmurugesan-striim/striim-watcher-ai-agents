@@ -3,10 +3,10 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 
 import pytest
+from appdb import Base, async_session_maker, engine
 from connectors.builtin import register_builtin_adapters
 from httpx import ASGITransport, AsyncClient
 
-from app.core.db import Base, async_session_maker, engine
 from app.main import app
 
 # httpx's ASGITransport doesn't run the app's lifespan (where this normally

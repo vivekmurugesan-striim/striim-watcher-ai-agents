@@ -1,4 +1,4 @@
-.PHONY: up down dev dev-down logs test-api lint-api test-web lint-web
+.PHONY: up down dev dev-down logs test-api lint-api test-appdb test-web lint-web
 
 up:            ## Build and run the full stack (http://localhost:8080)
 	docker compose up -d --build
@@ -20,6 +20,9 @@ test-api:        ## Run API unit tests locally (needs a venv with apps/api[dev] 
 
 lint-api:
 	cd apps/api && ruff check . && mypy app
+
+test-appdb:      ## Run appdb package tests (needs a venv with packages/appdb[dev] installed)
+	pytest packages/appdb/tests
 
 test-web:
 	cd apps/web && npm run typecheck && npm run build

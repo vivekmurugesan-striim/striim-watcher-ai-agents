@@ -1,12 +1,10 @@
 from __future__ import annotations
 
+from appdb import get_db, get_settings
 from fastapi import APIRouter, Depends
 from redis.asyncio import from_url as redis_from_url
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.core.config import get_settings
-from app.core.db import get_db
 
 router = APIRouter(tags=["health"])
 
