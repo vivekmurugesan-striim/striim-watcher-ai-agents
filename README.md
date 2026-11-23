@@ -39,6 +39,11 @@ docker compose -f docker-compose.dev.yml up --build
 - Web UI (Vite dev server): http://localhost:5173
 - API (uvicorn --reload): http://localhost:8000
 
+Agents need a data source to read from (Settings → Data sources) and a model to call (Settings →
+AI providers) — see [**docs/ai-providers.md**](docs/ai-providers.md) for step-by-step instructions
+on getting an API key from each supported provider (Anthropic, OpenAI, Google, Azure OpenAI, or a
+local Ollama) and configuring it there.
+
 ## Repository layout
 
 ```
