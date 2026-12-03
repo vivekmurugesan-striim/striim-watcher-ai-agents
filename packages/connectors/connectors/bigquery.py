@@ -110,3 +110,16 @@ class BigQueryAdapter(DataSourceAdapter):
         client = self._client()
         dataset = self.config["dataset"]
         return [f"{dataset}.{t.table_id}" for t in client.list_tables(dataset)]
+
+    async def describe_table(self, table: str) -> list[tuple[str, str]]:
+        return await asyncio.to_thread(self._describe_table_sync, table)
+
+    def _describe_table_sync(self, table: str) -> list[tuple[str, str]]:
+        from google.api_core.exceptions import NotFound
+
+        client = self._client()
+        try:
+            meta = client.get_table(f"{client.project}.{self.config['dataset']}.{table}")
+        except NotFound as exc:
+            raise KeyError(table) from exc
+        return [(f.name, f.field_type) for f in meta.schema]

@@ -14,6 +14,8 @@ from sw_agents.parsing import sql_timestamp, to_float
 from app.schemas.warehouse import (
     LatencyPoint,
     LatencySeries,
+    LatencyTrend,
+    LatencyTrendPoint,
     PipelineApp,
     PipelineHistory,
     PipelinePath,
@@ -114,6 +116,44 @@ async def list_pipelines(db: AsyncSession = Depends(get_db)) -> PipelinesRespons
     data_source = await default_data_source(db)
     adapter = build_adapter(data_source)
     return await cached(data_source, ("pipelines",), lambda: _snapshot(adapter))
+
+
+@router.get("/latency-trend", response_model=LatencyTrend)
+async def latency_trend(
+    hours: int = Query(default=24, ge=1, le=168), db: AsyncSession = Depends(get_db)
+) -> LatencyTrend:
+    """Average and worst end-to-end latency across every source → target path,
+    per StriimWatcher poll, over the last ``hours``."""
+    data_source = await default_data_source(db)
+    adapter = build_adapter(data_source)
+
+    async def produce() -> LatencyTrend:
+        if "striim_mon_lee" not in await available_tables(adapter):
+            return LatencyTrend(hours=hours, unavailable_tables=["striim_mon_lee"], points=[])
+        latest = await latest_batchdate(adapter, "striim_mon_lee")
+        if latest is None:
+            return LatencyTrend(hours=hours, unavailable_tables=[], points=[])
+        result = await adapter.run_query(
+            "SELECT batchdate AS batchdate, AVG(avgLEE) AS avg_lee, MAX(avgLEE) AS max_lee, "
+            "COUNT(*) AS paths FROM striim_mon_lee "
+            f"WHERE batchdate >= '{sql_timestamp(latest - timedelta(hours=hours))}' "
+            "GROUP BY batchdate ORDER BY batchdate"
+        )
+        return LatencyTrend(
+            hours=hours,
+            unavailable_tables=[],
+            points=[
+                LatencyTrendPoint(
+                    batchdate=r["batchdate"],
+                    avg_lee_minutes=_lee_minutes(r.get("avg_lee")),
+                    max_lee_minutes=_lee_minutes(r.get("max_lee")),
+                    paths=int(r.get("paths") or 0),
+                )
+                for r in result.rows
+            ],
+        )
+
+    return await cached(data_source, ("latency-trend", hours), produce)
 
 
 @router.get("/{app_name}/history", response_model=PipelineHistory)

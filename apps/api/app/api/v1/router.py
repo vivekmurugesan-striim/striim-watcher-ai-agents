@@ -9,6 +9,7 @@ from app.api.v1.routes import (
     findings,
     health,
     pipelines,
+    resources,
 )
 
 api_router = APIRouter()
@@ -20,3 +21,4 @@ api_router.include_router(agent_runs.router)
 api_router.include_router(findings.router)
 api_router.include_router(pipelines.router)
 api_router.include_router(connectors.router)
+api_router.include_router(resources.router)

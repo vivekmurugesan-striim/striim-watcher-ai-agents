@@ -1,17 +1,19 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
 from appdb import async_session_maker, get_settings
-from appdb.models import Agent, AgentRun, AIProvider, DataSource, Finding
+from appdb.models import Agent, AgentRun, AIProvider, DataSource, Finding, FindingQuestion
 from appdb.security import encrypt_secret
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
+from sw_agents.agentic import QueryRecord
 from sw_agents.base import Finding as AgentFinding
-from sw_agents.base import Severity
+from sw_agents.base import FindingKind, Severity
+from sw_agents.followup import FollowUpAnswer
 from sw_agents.registry import get_agent
 
 from orchestrator import tasks
@@ -94,8 +96,13 @@ async def test_run_agent_records_a_failure_without_crashing_the_task(db_clean: N
         assert "deliberate failure" in run.error
 
 
-def _finding(entity: str, title: str, summary: str = "s", severity: Severity = Severity.WARNING) -> AgentFinding:
-    return AgentFinding(severity=severity, entity_type="application", entity_name=entity, title=title, summary=summary)
+def _finding(
+    entity: str, title: str, summary: str = "s", severity: Severity = Severity.WARNING,
+    kind: FindingKind = FindingKind.ALERT,
+) -> AgentFinding:
+    return AgentFinding(
+        severity=severity, entity_type="application", entity_name=entity, title=title, summary=summary, kind=kind
+    )
 
 
 async def _findings_by_title(agent_id: str) -> dict[str, list[Finding]]:
@@ -114,9 +121,9 @@ def scripted() -> Iterator[Any]:
     """conftest's ScriptedAgent, looked up through the registry rather than
     imported (importing conftest would re-run its registrations)."""
     agent = get_agent("test-scripted-agent")
-    agent.SCRIPT, agent.FAIL = [], False  # type: ignore[attr-defined]
+    agent.SCRIPT, agent.FAIL, agent.LAST_CTX = [], False, None  # type: ignore[attr-defined]
     yield agent
-    agent.SCRIPT, agent.FAIL = [], False  # type: ignore[attr-defined]
+    agent.SCRIPT, agent.FAIL, agent.LAST_CTX = [], False, None  # type: ignore[attr-defined]
 
 
 async def test_recurring_findings_update_in_place_and_absent_ones_resolve(db_clean: None, scripted: Any):
@@ -222,3 +229,132 @@ async def test_run_agent_fails_cleanly_with_no_data_source_configured(db_clean: 
         assert run is not None
         assert run.status == "error"
         assert "no data source" in run.error
+
+
+async def test_insights_stay_open_when_a_later_run_does_not_repeat_them(db_clean: None, scripted: Any):
+    agent_id = await _configure_agent(scripted.key)
+    scripted.SCRIPT = [
+        _finding("app-a", "a: stuck"),
+        _finding("node-1", "CPU precedes backpressure", kind=FindingKind.INSIGHT),
+    ]
+    await tasks._run_agent_async(await _queue_run(agent_id))
+    scripted.SCRIPT = []
+    await tasks._run_agent_async(await _queue_run(agent_id))
+
+    by_title = await _findings_by_title(agent_id)
+    assert by_title["a: stuck"][0].status == "resolved"
+    [insight] = by_title["CPU precedes backpressure"]
+    assert (insight.kind, insight.status) == ("insight", "new")
+
+
+async def test_agents_see_open_findings_and_why_they_ran_and_usage_is_recorded(db_clean: None, scripted: Any):
+    agent_id = await _configure_agent(scripted.key)
+    scripted.SCRIPT = [_finding("app-a", "a: stuck")]
+    await tasks._run_agent_async(await _queue_run(agent_id))
+
+    run_id = await _queue_run(agent_id)
+    await tasks._run_agent_async(run_id, "findings")
+    ctx = scripted.LAST_CTX
+    assert ctx.trigger == "findings"
+    [seen] = ctx.open_findings
+    assert (seen.agent_key, seen.title, seen.kind, seen.occurrence_count) == (scripted.key, "a: stuck", "alert", 1)
+
+    async with async_session_maker() as session:
+        run = await session.get(AgentRun, run_id)
+        assert run is not None and (run.tokens_used, run.cost_estimate_usd) == (0, 0.0)
+
+
+async def _seed_question(agent_id: str, text: str, status: str = "pending", answer: str | None = None) -> tuple[str, str]:
+    async with async_session_maker() as session:
+        finding = (await session.execute(select(Finding).where(Finding.agent_id == agent_id))).scalars().first()
+        if finding is None:
+            run = AgentRun(agent_id=agent_id, status="success")
+            session.add(run)
+            await session.flush()
+            finding = Finding(
+                agent_id=agent_id, agent_run_id=run.id, severity="warning", entity_type="application",
+                entity_name="app-a", title="a: stuck", summary="stuck", evidence={},
+            )
+            session.add(finding)
+            await session.flush()
+        question = FindingQuestion(finding_id=finding.id, question=text, status=status, answer=answer, evidence={})
+        session.add(question)
+        await session.commit()
+        return finding.id, question.id
+
+
+async def test_follow_up_questions_are_answered_with_earlier_ones_as_context(
+    db_clean: None, monkeypatch: pytest.MonkeyPatch
+):
+    agent_id = await _configure_agent("test-probe-agent")
+    await _seed_question(agent_id, "Is this new?", status="answered", answer="No.")
+    _, question_id = await _seed_question(agent_id, "Why?")
+
+    seen: dict[str, Any] = {}
+
+    async def fake_answer(router: Any, adapter: Any, **kwargs: Any) -> FollowUpAnswer:
+        seen.update(kwargs)
+        # BigQuery hands back plain DATEs (not datetimes) for DATE(...) columns.
+        record = QueryRecord(id="q1", sql="SELECT 1", purpose="p", sample_rows=[{"day": date(2026, 12, 1), "n": 3}])
+        return FollowUpAnswer(answer="Because the node is saturated.", queries=[record])
+
+    monkeypatch.setattr(tasks, "answer_follow_up", fake_answer)
+    await tasks._answer_question_async(question_id)
+
+    async with async_session_maker() as session:
+        question = await session.get(FindingQuestion, question_id)
+    assert question is not None
+    assert (question.status, question.answer) == ("answered", "Because the node is saturated.")
+    assert question.evidence["queries"][0]["sql"] == "SELECT 1"
+    assert question.evidence["queries"][0]["sample_rows"] == [{"day": "2026-12-01", "n": 3}]
+    assert question.answered_at is not None
+    assert seen["history"] == [("Is this new?", "No.")]
+    assert seen["question"] == "Why?" and seen["finding"]["title"] == "a: stuck"
+
+
+async def test_a_failed_answer_is_recorded_on_the_question(db_clean: None, monkeypatch: pytest.MonkeyPatch):
+    agent_id = await _configure_agent("test-probe-agent")
+    _, question_id = await _seed_question(agent_id, "Why?")
+
+    async def broken(*_args: Any, **_kwargs: Any) -> FollowUpAnswer:
+        raise RuntimeError("model unavailable")
+
+    monkeypatch.setattr(tasks, "answer_follow_up", broken)
+    await tasks._answer_question_async(question_id)
+    async with async_session_maker() as session:
+        question = await session.get(FindingQuestion, question_id)
+    assert question is not None and question.status == "error" and "model unavailable" in (question.error or "")
+
+async def test_an_answer_that_cannot_be_saved_does_not_stay_pending(
+    db_clean: None, monkeypatch: pytest.MonkeyPatch
+):
+    agent_id = await _configure_agent("test-probe-agent")
+    _, question_id = await _seed_question(agent_id, "Why?")
+
+    class Unsaveable:
+        def as_evidence(self) -> dict[str, Any]:
+            return {"value": object()}  # not JSON-serialisable
+
+    async def fake_answer(*_args: Any, **_kwargs: Any) -> FollowUpAnswer:
+        return FollowUpAnswer(answer="ok", queries=[Unsaveable()])  # type: ignore[list-item]
+
+    monkeypatch.setattr(tasks, "answer_follow_up", fake_answer)
+    await tasks._answer_question_async(question_id)
+    async with async_session_maker() as session:
+        question = await session.get(FindingQuestion, question_id)
+    assert question is not None and question.status == "error" and "couldn't be saved" in (question.error or "")
+    assert question.answer is None
+
+
+def test_model_errors_are_described_without_provider_payloads():
+    import litellm
+    from modelrouter.router import BudgetExceededError
+
+    from orchestrator.tasks import _describe_model_error
+
+    noisy = litellm.RateLimitError(
+        message='geminiException - {"error": {"code": 429, "details": [...]}}', llm_provider="gemini", model="m"
+    )
+    assert "rate limit" in _describe_model_error(noisy) and "{" not in _describe_model_error(noisy)
+    assert _describe_model_error(BudgetExceededError("spent $0.21 of $0.20")).endswith("spent $0.21 of $0.20")
+    assert _describe_model_error(ValueError("bad\n  long trace")) == "ValueError: bad"

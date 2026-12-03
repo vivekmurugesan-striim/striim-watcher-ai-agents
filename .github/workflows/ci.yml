@@ -38,7 +38,7 @@ jobs:
         run: |
           pip install -e "packages/appdb[dev]"
           pip install -e "packages/connectors[bigquery,postgres,dev]"
-          pip install -e packages/modelrouter
+          pip install -e "packages/modelrouter[dev]"
           pip install -e packages/agents
           pip install -e "packages/orchestrator[dev]"
           pip install -e apps/api[dev]
@@ -59,6 +59,8 @@ jobs:
         run: pytest packages/connectors/tests
       - name: Appdb package tests
         run: pytest packages/appdb/tests
+      - name: Model router tests
+        run: pytest packages/modelrouter/tests
       - name: Agents package tests
         run: pytest packages/agents/tests
       - name: Orchestrator package tests

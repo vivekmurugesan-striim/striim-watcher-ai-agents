@@ -82,3 +82,55 @@ class ConnectorUsageResponse(BaseModel):
     unavailable_tables: list[str]
     types: list[ConnectorTypeUsage]
     components: list[ConnectorComponent]
+
+
+class LatencyTrendPoint(BaseModel):
+    batchdate: datetime
+    avg_lee_minutes: float | None
+    max_lee_minutes: float | None
+    paths: int
+
+
+class LatencyTrend(BaseModel):
+    hours: int
+    unavailable_tables: list[str]
+    points: list[LatencyTrendPoint]
+
+
+class NodePoint(BaseModel):
+    batchdate: datetime
+    cpu_percent: float | None
+    free_mem_bytes: float | None
+
+
+class NodeSummary(BaseModel):
+    node_name: str
+    striim_version: str | None
+    uptime: str | None
+    cpu_percent: float | None
+    free_mem_bytes: float | None
+    points: list[NodePoint]
+
+
+class MemoryMetric(BaseModel):
+    name: str
+    value_bytes: float | None
+
+
+class DiskUsage(BaseModel):
+    mount: str
+    used_bytes: float | None
+    total_bytes: float | None
+    usable_bytes: float | None
+
+
+class NodesResponse(BaseModel):
+    as_of: datetime | None
+    hours: int
+    unavailable_tables: list[str]
+    nodes: list[NodeSummary]
+    #: Cluster-level JVM/physical memory and disk, from striim_mon_system_configuration
+    #: (StriimWatcher doesn't record which node these belong to).
+    memory: list[MemoryMetric]
+    disks: list[DiskUsage]
+

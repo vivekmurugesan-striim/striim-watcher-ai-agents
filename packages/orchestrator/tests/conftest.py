@@ -56,8 +56,10 @@ class ScriptedAgent(BaseAgent):
 
     SCRIPT: ClassVar[list[Finding]] = []
     FAIL: ClassVar[bool] = False
+    LAST_CTX: ClassVar[AgentContext | None] = None
 
     async def run(self, ctx: AgentContext) -> list[Finding]:
+        ScriptedAgent.LAST_CTX = ctx
         if ScriptedAgent.FAIL:
             raise RuntimeError("scripted failure")
         return list(ScriptedAgent.SCRIPT)

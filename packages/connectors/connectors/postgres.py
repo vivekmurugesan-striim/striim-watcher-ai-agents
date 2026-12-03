@@ -94,3 +94,19 @@ class PostgresAdapter(DataSourceAdapter):
         finally:
             await conn.close()
         return [r["table_name"] for r in records]
+
+    async def describe_table(self, table: str) -> list[tuple[str, str]]:
+        schema = self.config.get("schema", "mon")
+        conn = await self._connect()
+        try:
+            records = await conn.fetch(
+                "SELECT column_name, data_type FROM information_schema.columns "
+                "WHERE table_schema = $1 AND table_name = $2 ORDER BY ordinal_position",
+                schema,
+                table.lower(),
+            )
+        finally:
+            await conn.close()
+        if not records:
+            raise KeyError(table)
+        return [(r["column_name"], r["data_type"]) for r in records]

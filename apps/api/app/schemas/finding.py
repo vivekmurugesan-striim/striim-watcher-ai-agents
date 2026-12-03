@@ -3,9 +3,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 FindingStatus = Literal["new", "ack", "snoozed", "resolved"]
+FindingKind = Literal["alert", "insight"]
 
 
 class FindingRead(BaseModel):
@@ -15,6 +16,7 @@ class FindingRead(BaseModel):
     agent_id: str
     agent_run_id: str
     severity: str
+    kind: FindingKind
     entity_type: str
     entity_name: str
     title: str
@@ -35,3 +37,23 @@ class FindingUpdate(BaseModel):
 class FindingsSummary(BaseModel):
     open_by_severity: dict[str, int]
     open_by_entity_type: dict[str, int]
+    open_by_kind: dict[str, int]
+
+
+class FindingQuestionCreate(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+
+
+class FindingQuestionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    finding_id: str
+    question: str
+    answer: str | None
+    status: Literal["pending", "answered", "error"]
+    error: str | None
+    evidence: dict
+    cost_estimate_usd: float | None
+    created_at: datetime
+    answered_at: datetime | None

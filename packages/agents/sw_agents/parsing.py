@@ -11,7 +11,7 @@ guessing when a value doesn't parse.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any
 
@@ -79,14 +79,20 @@ def sql_timestamp(value: datetime) -> str:
 
 
 def jsonable(value: Any) -> Any:
-    """Finding evidence is stored as JSON; ``Decimal`` and ``datetime`` aren't."""
+    """Finding evidence is stored as JSON; warehouse values (``Decimal``, dates, ...) often aren't."""
     if isinstance(value, Decimal):
         return float(value)
     if isinstance(value, datetime):
         utc = as_utc(value)
         return utc.isoformat() if utc else None
+    if isinstance(value, (date, time)):  # BigQuery DATE / TIME columns
+        return value.isoformat()
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
     if isinstance(value, dict):
-        return {k: jsonable(v) for k, v in value.items()}
+        return {str(k): jsonable(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [jsonable(v) for v in value]
-    return value
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)  # anything else a driver hands back (UUID, Interval, ...)

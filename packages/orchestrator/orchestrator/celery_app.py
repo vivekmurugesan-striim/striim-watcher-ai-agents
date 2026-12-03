@@ -24,6 +24,16 @@ REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
 #: agent runs.
 DISPATCH_INTERVAL_SECONDS = 15.0
 
+#: Hard ceiling on one agent run. A run that hits it is killed by Celery
+#: without writing a result, so ``STALE_RUN_MINUTES`` must stay above it.
+RUN_TIME_LIMIT_SECONDS = 20 * 60
+
+#: A run still marked "running" this long after it started has been
+#: abandoned — the worker died, restarted or was killed by the time limit
+#: mid-run — and the dispatcher marks it failed so it doesn't sit there
+#: forever.
+STALE_RUN_MINUTES = 30
+
 celery_app = Celery(
     "striim_watcher_agents",
     broker=REDIS_URL,

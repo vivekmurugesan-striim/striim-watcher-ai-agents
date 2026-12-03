@@ -9,6 +9,7 @@ description = "BaseAgent interface, registry, and the built-in agents (landing t
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.6",
+    "langgraph>=1.2,<2",
     "sw-connectors",
     "sw-modelrouter",
 ]
