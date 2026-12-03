@@ -90,7 +90,8 @@ The badge at the top right of the Dashboard shows whether the browser can reach 
 
 - **Latest open findings**: the newest findings, most severe first. Click **All findings →** to
   open the Findings screen.
-- **Agents**: each agent's last run result and how long ago it ran.
+- **Agents**: each agent's last run result and how long ago it ran, with a count of its open
+  findings (coloured by the most severe). Click an agent's name to see its open findings.
 
 The Dashboard refreshes itself. Warehouse-backed cards are cached for up to a minute.
 
@@ -110,6 +111,9 @@ card you can:
 - **Run now**: start a run immediately, outside the schedule.
 - **Details**: see what the agent does (described below).
 - **Runs**: show the last five runs.
+- **Findings**: open the Findings screen showing only this agent's open findings. The badge on
+  the button counts them, coloured by the most severe; hover over it for the breakdown by
+  severity.
 
 ### Changing an agent's schedule
 
@@ -240,11 +244,25 @@ optional StriimWatcher settings and on the adapter type.
 
 ![Findings](images/findings.png)
 
-Everything every agent has raised. Use the three filters at the top:
+Everything every agent has raised. Each finding names the agent that raised it (**by
+Replication Pipeline Agent**, for example). Click that name to see the rest of that agent's open
+findings.
 
+Use the filters at the top:
+
+- **Agent**: *All agents*, or one agent. When one is picked, its description is shown above the
+  list.
 - **Type**: *Alerts and insights*, *Alerts* or *Insights*.
 - **Severity**: *Critical*, *Warning* or *Info*.
-- **Status**: *New* (the default), *Acknowledged*, *Snoozed*, *Resolved* or *All statuses*.
+- **Status**: *New* (the default), *Open* (new, acknowledged or snoozed, so anything not yet
+  resolved), *Acknowledged*, *Snoozed*, *Resolved* or *All statuses*.
+
+**Clear filters** goes back to the default view. The filters are kept in the page address, so a
+filtered view can be bookmarked or shared. For example,
+`/findings?agent=replication-pipeline&status=open` lists the Replication Pipeline agent's open
+findings.
+
+![Findings from one agent](images/findings-by-agent.png)
 
 ### Alerts and insights
 

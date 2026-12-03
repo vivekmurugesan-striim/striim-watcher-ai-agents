@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
+import OpenCount from "../components/OpenCount";
 import { apiGet, apiPatch, apiPost } from "../lib/api";
+import { agentFindingsPath } from "../lib/format";
 import {
   DAY_NAMES,
   HOUR_STEPS,
@@ -17,7 +20,7 @@ import {
   type Schedule,
   type ScheduleKind,
 } from "../lib/schedule";
-import type { Agent, AgentRun, AgentUpdate } from "../lib/types";
+import type { Agent, AgentRun, AgentUpdate, FindingsSummary, Severity } from "../lib/types";
 
 function nextRunText(agent: Agent): string {
   if (!agent.is_registered) return "Not registered";
@@ -32,6 +35,11 @@ export default function Agents() {
     queryFn: () => apiGet<Agent[]>("/agents"),
     refetchInterval: 10_000,
   });
+  const summaryQuery = useQuery({
+    queryKey: ["findings", "summary"],
+    queryFn: () => apiGet<FindingsSummary>("/findings/summary"),
+    refetchInterval: 15_000,
+  });
 
   return (
     <div>
@@ -40,9 +48,9 @@ export default function Agents() {
       </div>
       <p className="mb-4 max-w-xl text-sm text-slate-500 dark:text-slate-400">
         One row per agent registered in code, kept in sync automatically. Click an agent's name to
-        see what it does, or its schedule to change when it runs. Pause, reschedule, or trigger a
-        run on demand; each agent reads the default data source and calls the default AI provider
-        unless it's been given its own.
+        see what it does, its schedule to change when it runs, or Findings to see what it has
+        raised. Each agent reads the default data source and calls the default AI provider unless
+        it's been given its own.
       </p>
 
       {agentsQuery.isLoading && <p className="text-sm text-slate-500">Loading…</p>}
@@ -56,7 +64,7 @@ export default function Agents() {
       {agentsQuery.data && agentsQuery.data.length > 0 && (
         <div className="flex flex-col gap-3">
           {agentsQuery.data.map((agent) => (
-            <AgentCard key={agent.id} agent={agent} />
+            <AgentCard key={agent.id} agent={agent} openCounts={summaryQuery.data?.open_by_agent[agent.id]} />
           ))}
         </div>
       )}
@@ -64,7 +72,14 @@ export default function Agents() {
   );
 }
 
-function AgentCard({ agent }: { agent: Agent }) {
+function AgentCard({
+  agent,
+  openCounts,
+}: {
+  agent: Agent;
+  /** Open findings by severity; undefined while loading or when there are none. */
+  openCounts: Record<Severity, number> | undefined;
+}) {
   const queryClient = useQueryClient();
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [showRuns, setShowRuns] = useState(false);
@@ -93,7 +108,7 @@ function AgentCard({ agent }: { agent: Agent }) {
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2" title={agent.enabled ? "Enabled: click to pause" : "Paused: click to enable"}>
           <input
             type="checkbox"
@@ -102,7 +117,8 @@ function AgentCard({ agent }: { agent: Agent }) {
             onChange={(e) => updateMutation.mutate({ enabled: e.target.checked })}
           />
         </label>
-        <div className="min-w-0 flex-1">
+        {/* Wide enough to stay readable; the controls wrap to their own line on narrow screens. */}
+        <div className="min-w-[16rem] flex-1 basis-80">
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setShowDetails((v) => !v)}
@@ -126,42 +142,52 @@ function AgentCard({ agent }: { agent: Agent }) {
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{agent.description}</p>
           )}
         </div>
-        <button
-          onClick={() => setEditingSchedule((v) => !v)}
-          aria-expanded={editingSchedule}
-          title="Change when this agent runs"
-          className="group w-56 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-left hover:border-accent dark:border-slate-700"
-        >
-          <span className="flex items-start justify-between gap-2">
-            <span className="text-xs font-medium">{describeCron(agent.schedule_cron)}</span>
-            <span className="text-[11px] text-slate-400 group-hover:text-accent">Edit</span>
-          </span>
-          <span
-            className="block text-[11px] text-slate-400"
-            title={agent.next_run_at ? new Date(agent.next_run_at).toLocaleString() : undefined}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setEditingSchedule((v) => !v)}
+            aria-expanded={editingSchedule}
+            title="Change when this agent runs"
+            className="group w-56 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-left hover:border-accent dark:border-slate-700"
           >
-            {nextRunText(agent)}
-          </span>
-        </button>
-        <button
-          onClick={() => runMutation.mutate()}
-          disabled={!agent.is_registered || runMutation.isPending}
-          className="rounded-md border border-slate-200 px-2 py-1 text-xs disabled:opacity-40 dark:border-slate-700"
-        >
-          {runMutation.isPending ? "Starting…" : "Run now"}
-        </button>
-        <button
-          onClick={() => setShowDetails((v) => !v)}
-          className="rounded-md border border-slate-200 px-2 py-1 text-xs dark:border-slate-700"
-        >
-          {showDetails ? "Hide details" : "Details"}
-        </button>
-        <button
-          onClick={() => setShowRuns((v) => !v)}
-          className="rounded-md border border-slate-200 px-2 py-1 text-xs dark:border-slate-700"
-        >
-          {showRuns ? "Hide runs" : "Runs"}
-        </button>
+            <span className="flex items-start justify-between gap-2">
+              <span className="text-xs font-medium">{describeCron(agent.schedule_cron)}</span>
+              <span className="text-[11px] text-slate-400 group-hover:text-accent">Edit</span>
+            </span>
+            <span
+              className="block text-[11px] text-slate-400"
+              title={agent.next_run_at ? new Date(agent.next_run_at).toLocaleString() : undefined}
+            >
+              {nextRunText(agent)}
+            </span>
+          </button>
+          <button
+            onClick={() => runMutation.mutate()}
+            disabled={!agent.is_registered || runMutation.isPending}
+            className="rounded-md border border-slate-200 px-2 py-1 text-xs disabled:opacity-40 dark:border-slate-700"
+          >
+            {runMutation.isPending ? "Starting…" : "Run now"}
+          </button>
+          <button
+            onClick={() => setShowDetails((v) => !v)}
+            className="rounded-md border border-slate-200 px-2 py-1 text-xs dark:border-slate-700"
+          >
+            {showDetails ? "Hide details" : "Details"}
+          </button>
+          <button
+            onClick={() => setShowRuns((v) => !v)}
+            className="rounded-md border border-slate-200 px-2 py-1 text-xs dark:border-slate-700"
+          >
+            {showRuns ? "Hide runs" : "Runs"}
+          </button>
+          <Link
+            to={agentFindingsPath(agent.key)}
+            title={`Show ${agent.name}'s open findings`}
+            className="flex items-center gap-1.5 rounded-md border border-slate-200 px-2 py-1 text-xs hover:border-accent dark:border-slate-700"
+          >
+            Findings
+            <OpenCount counts={openCounts} />
+          </Link>
+        </div>
       </div>
 
       {editingSchedule && (

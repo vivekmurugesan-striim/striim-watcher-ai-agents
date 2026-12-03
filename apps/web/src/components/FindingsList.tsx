@@ -1,11 +1,12 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import FollowUpThread from "./FollowUpThread";
 import QueryList from "./QueryList";
-import { apiPatch } from "../lib/api";
-import { evidenceQueries, INSIGHT_BADGE, relativeTime, SEVERITY_BADGE } from "../lib/format";
-import type { Finding, FindingStatus } from "../lib/types";
+import { apiGet, apiPatch } from "../lib/api";
+import { agentFindingsPath, evidenceQueries, INSIGHT_BADGE, relativeTime, SEVERITY_BADGE } from "../lib/format";
+import type { Agent, Finding, FindingStatus } from "../lib/types";
 
 const STATUS_LABELS: Record<FindingStatus, string> = {
   new: "New",
@@ -42,6 +43,9 @@ function stringList(value: unknown): string[] {
 function FindingCard({ finding, queryKey }: { finding: Finding; queryKey: unknown[] }) {
   const queryClient = useQueryClient();
   const [panel, setPanel] = useState<"evidence" | "ask" | null>(null);
+  // Shared with the other screens' agents query, so this costs one request per page, not per card.
+  const agentsQuery = useQuery({ queryKey: ["agents"], queryFn: () => apiGet<Agent[]>("/agents") });
+  const agent = agentsQuery.data?.find((a) => a.id === finding.agent_id);
   const updateMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: FindingStatus }) =>
       apiPatch<Finding>(`/findings/${id}`, { status }),
@@ -71,9 +75,26 @@ function FindingCard({ finding, queryKey }: { finding: Finding; queryKey: unknow
               </span>
             )}
             <span className="font-medium">{finding.title}</span>
-            <span className="text-xs text-slate-400">
+          </div>
+          <div className="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-slate-400">
+            <span className="[overflow-wrap:anywhere]">
               {finding.entity_type} · {finding.entity_name}
             </span>
+            {agent && (
+              <>
+                <span aria-hidden>·</span>
+                <span>
+                  by{" "}
+                  <Link
+                    to={agentFindingsPath(agent.key)}
+                    title={`Show ${agent.name}'s open findings`}
+                    className="underline decoration-dotted underline-offset-2 hover:text-accent"
+                  >
+                    {agent.name}
+                  </Link>
+                </span>
+              </>
+            )}
           </div>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{finding.summary}</p>
           {finding.recommended_action && (

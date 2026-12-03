@@ -52,19 +52,25 @@ async def list_findings(
 async def findings_summary(db: AsyncSession = Depends(get_db)) -> FindingsSummary:
     """Counts of open (not yet resolved) findings, for dashboard tiles."""
     rows = await db.execute(
-        select(Finding.severity, Finding.entity_type, Finding.kind, func.count())
+        select(Finding.agent_id, Finding.severity, Finding.entity_type, Finding.kind, func.count())
         .where(Finding.status.in_(OPEN_FINDING_STATUSES))
-        .group_by(Finding.severity, Finding.entity_type, Finding.kind)
+        .group_by(Finding.agent_id, Finding.severity, Finding.entity_type, Finding.kind)
     )
     by_severity: dict[str, int] = {"critical": 0, "warning": 0, "info": 0}
     by_entity_type: dict[str, int] = {}
     by_kind: dict[str, int] = {"alert": 0, "insight": 0}
-    for severity, entity_type, kind, count in rows:
+    by_agent: dict[str, dict[str, int]] = {}
+    for agent_id, severity, entity_type, kind, count in rows:
         by_severity[severity] = by_severity.get(severity, 0) + count
         by_entity_type[entity_type] = by_entity_type.get(entity_type, 0) + count
         by_kind[kind] = by_kind.get(kind, 0) + count
+        agent_counts = by_agent.setdefault(agent_id, {"critical": 0, "warning": 0, "info": 0})
+        agent_counts[severity] = agent_counts.get(severity, 0) + count
     return FindingsSummary(
-        open_by_severity=by_severity, open_by_entity_type=by_entity_type, open_by_kind=by_kind
+        open_by_severity=by_severity,
+        open_by_entity_type=by_entity_type,
+        open_by_kind=by_kind,
+        open_by_agent=by_agent,
     )
 
 

@@ -38,6 +38,8 @@ class FindingsSummary(BaseModel):
     open_by_severity: dict[str, int]
     open_by_entity_type: dict[str, int]
     open_by_kind: dict[str, int]
+    #: agent id -> open findings by severity (agents with none are absent).
+    open_by_agent: dict[str, dict[str, int]] = {}
 
 
 class FindingQuestionCreate(BaseModel):
