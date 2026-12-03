@@ -37,5 +37,8 @@ class Finding(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     recommended_action: Mapped[str | None] = mapped_column(Text, nullable=True)
     evidence: Mapped[dict] = mapped_column(JSON, default=dict)
     status: Mapped[str] = mapped_column(String(20), default="new")
+    #: "alert" (a current condition, auto-resolved once it clears) or
+    #: "insight" (an analysis — stays open until a person resolves it).
+    kind: Mapped[str] = mapped_column(String(20), default="alert", server_default="alert")
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     occurrence_count: Mapped[int] = mapped_column(Integer, default=1, server_default="1")

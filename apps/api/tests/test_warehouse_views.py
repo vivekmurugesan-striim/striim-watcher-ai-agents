@@ -65,6 +65,25 @@ TABLES = {
         ),
         [(NOW, "admin.Orders", "BqTgt", 240.0, 0.3, 4), (NOW, "admin.Orders", None, 0.0, 0.0, 0)],
     ),
+    "striim_mon_node_cluster": (
+        "batchdate TIMESTAMP, nodename TEXT, striimversion TEXT, freemem TEXT, cpurate TEXT, uptime TEXT",
+        [
+            *[(NOW - timedelta(minutes=m), "node-1", "5.4.0.2", f"{10 + m / 10}Gb", str(20 + m), "1H")
+              for m in (30, 15, 0)],
+            (NOW, "node-2", "5.4.0.2", "512Mb", "95", "2H"),
+            (NOW, None, None, None, None, None),
+        ],
+    ),
+    "striim_mon_system_configuration": (
+        "batchdate TIMESTAMP, configType TEXT, parameterName TEXT, parameterValue TEXT",
+        [
+            (NOW - timedelta(minutes=15), "MEMORY", "JVM Used Memory (bytes)", "100"),
+            (NOW, "MEMORY", "JVM Used Memory (bytes)", "1423752080"),
+            (NOW, "DISK_SPACE", "/", '{"usable_bytes": 700, "used_bytes": 300, "total_bytes": 1000}'),
+            (NOW, "DISK_SPACE", "/broken", "not json"),
+            (NOW, "CONFIG_FILE", "startUp.properties", "x=1"),
+        ],
+    ),
 }
 
 
@@ -164,6 +183,30 @@ async def test_connector_usage_reports_type_share_and_components(client: AsyncCl
     assert (target["connector_type"], target["discarded_events"]) == ("BigQueryWriter", 4)
 
 
+async def test_resources_nodes_reports_series_and_cluster_resources(client: AsyncClient, warehouse: str):
+    resp = await client.get("/api/v1/resources/nodes?hours=1")
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    nodes = {n["node_name"]: n for n in body["nodes"]}
+    assert set(nodes) == {"node-1", "node-2"}
+    assert [p["cpu_percent"] for p in nodes["node-1"]["points"]] == [50, 35, 20]
+    assert nodes["node-1"]["cpu_percent"] == 20 and nodes["node-1"]["free_mem_bytes"] == 10 * 1024**3
+    assert nodes["node-2"]["free_mem_bytes"] == 512 * 1024**2
+    assert body["memory"] == [{"name": "JVM Used Memory (bytes)", "value_bytes": 1423752080}]
+    assert body["disks"] == [{"mount": "/", "used_bytes": 300, "total_bytes": 1000, "usable_bytes": 700}]
+
+
+async def test_latency_trend_aggregates_every_path_per_poll(client: AsyncClient, warehouse: str):
+    resp = await client.get("/api/v1/pipelines/latency-trend?hours=1")
+    assert resp.status_code == 200, resp.text
+    points = resp.json()["points"]
+    # Latest poll: BqTgt 2 min, KafkaTgt 0.5 min, Billing NULL, unnamed path 1000 ms.
+    assert points[-1]["paths"] == 4
+    assert points[-1]["max_lee_minutes"] == 2.0
+    assert points[-1]["avg_lee_minutes"] == round((120_000 + 30_000 + 1000) / 3 / 60_000, 2)
+    assert [p["max_lee_minutes"] for p in points[:-1]] == [2.17, 2.08]
+
+
 async def test_missing_tables_are_reported_not_errors(client: AsyncClient):
     clear_cache()
     schema = f"sw_api_test_{uuid.uuid4().hex[:8]}"
@@ -179,6 +222,12 @@ async def test_missing_tables_are_reported_not_errors(client: AsyncClient):
         assert set(body["unavailable_tables"]) == {
             "striim_mon_lee", "striim_mon_source_information", "striim_mon_target_information"
         }
+        nodes = (await client.get("/api/v1/resources/nodes")).json()
+        assert nodes["nodes"] == [] and set(nodes["unavailable_tables"]) == {
+            "striim_mon_node_cluster", "striim_mon_system_configuration"
+        }
+        trend = (await client.get("/api/v1/pipelines/latency-trend")).json()
+        assert trend == {"hours": 24, "unavailable_tables": ["striim_mon_lee"], "points": []}
     finally:
         conn = await _pg_connect()
         try:

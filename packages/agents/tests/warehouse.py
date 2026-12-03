@@ -43,6 +43,13 @@ STRIIM_TABLES: dict[str, str] = {
         "captureused TEXT, captureallocated TEXT, applyused TEXT, applyallocated TEXT, streamsused TEXT, "
         "streamsallocated TEXT"
     ),
+    "striim_mon_log_watcher": (
+        "batchdate TIMESTAMP, log_date TIMESTAMP, server TEXT, appName TEXT, log_level TEXT, "
+        "message TEXT, contextbuffertext TEXT"
+    ),
+    "striim_mon_node_cluster": (
+        "batchdate TIMESTAMP, nodename TEXT, striimversion TEXT, freemem TEXT, cpurate TEXT"
+    ),
     "striim_mon_oracle_open_trx": (
         "batchdate TIMESTAMP, appName TEXT, componentName TEXT, transactionId TEXT, numOfOps TEXT"
     ),

@@ -1,4 +1,4 @@
-import type { Finding, FindingStatus, Severity } from "./types";
+import type { Finding, FindingStatus, QueryEvidence, Severity } from "./types";
 
 export const OPEN_STATUSES: FindingStatus[] = ["new", "ack", "snoozed"];
 
@@ -47,3 +47,24 @@ export const SEVERITY_BADGE: Record<Severity, string> = {
   warning: "bg-warn/10 text-warn",
   info: "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300",
 };
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "—";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (Math.abs(value) >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toLocaleString(undefined, { maximumFractionDigits: value < 10 ? 1 : 0 })} ${units[unit]}`;
+}
+
+export const INSIGHT_BADGE = "bg-indigo-500/10 text-indigo-600 dark:text-indigo-300";
+
+/** The warehouse queries a finding's agent attached as evidence, if any. */
+export function evidenceQueries(evidence: Record<string, unknown>): QueryEvidence[] {
+  const queries = evidence["queries"];
+  return Array.isArray(queries) ? (queries as QueryEvidence[]) : [];
+}
+

@@ -48,6 +48,13 @@ class DataSourceAdapter(ABC):
         """sqlglot dialect name for this adapter (``"bigquery"`` or ``"postgres"``)."""
 
     @abstractmethod
+    async def describe_table(self, table: str) -> list[tuple[str, str]]:
+        """``(column, type)`` pairs for one table, read from catalog metadata —
+        never by querying the table itself, so on BigQuery it scans no bytes.
+        ``table`` is a bare name (no dataset/schema); raises ``KeyError`` if it
+        doesn't exist."""
+
+    @abstractmethod
     async def list_tables(self) -> list[str]:
         """Schema introspection — used by Settings' test-connection step and by the
         Cross-Table Correlator agent to know what it may ask about."""

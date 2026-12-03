@@ -2,9 +2,20 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import ApiStatus from "../components/ApiStatus";
+import Sparkline from "../components/Sparkline";
 import { apiGet } from "../lib/api";
-import { openFindingsPath, relativeTime, SEVERITY_BADGE } from "../lib/format";
-import type { Agent, AgentRun, Finding, FindingsSummary, PipelinesResponse } from "../lib/types";
+import { formatNumber, INSIGHT_BADGE, openFindingsPath, relativeTime, SEVERITY_BADGE } from "../lib/format";
+import type {
+  Agent,
+  AgentRun,
+  Finding,
+  FindingsSummary,
+  LatencyTrend,
+  NodesResponse,
+  PipelinesResponse,
+} from "../lib/types";
+
+const LEE_WARNING_MINUTES = 5;
 
 export default function Dashboard() {
   const summaryQuery = useQuery({
@@ -33,6 +44,20 @@ export default function Dashboard() {
     queryFn: () => apiGet<AgentRun[]>("/agent-runs?limit=100"),
     refetchInterval: 15_000,
   });
+  const latencyQuery = useQuery({
+    queryKey: ["pipelines", "latency-trend"],
+    queryFn: () => apiGet<LatencyTrend>("/pipelines/latency-trend?hours=24"),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const nodesQuery = useQuery({
+    queryKey: ["resources", "nodes"],
+    queryFn: () => apiGet<NodesResponse>("/resources/nodes?hours=24"),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const latencyPoints = latencyQuery.data?.points ?? [];
+  const latestLatency = latencyPoints.at(-1);
 
   const apps = pipelinesQuery.data?.applications ?? [];
   const running = apps.filter((a) => (a.status ?? "").toUpperCase() === "RUNNING").length;
@@ -68,6 +93,7 @@ export default function Dashboard() {
           label="Warnings"
           value={summaryQuery.data?.open_by_severity.warning ?? "…"}
           tone={summaryQuery.data?.open_by_severity.warning ? "warn" : undefined}
+          hint={summaryQuery.data?.open_by_kind.insight ? `${summaryQuery.data.open_by_kind.insight} open insight(s)` : undefined}
           to="/findings"
         />
         <Tile
@@ -77,6 +103,64 @@ export default function Dashboard() {
           tone={failing ? "crit" : undefined}
           to="/agents"
         />
+      </div>
+
+      <div className="mb-4 grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-2 flex items-baseline justify-between gap-2">
+            <h2 className="font-semibold">End-to-end latency — 24h</h2>
+            {latestLatency && (
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                now: avg {formatNumber(latestLatency.avg_lee_minutes, 1)} min · worst{" "}
+                {formatNumber(latestLatency.max_lee_minutes, 1)} min across {latestLatency.paths} paths
+              </span>
+            )}
+          </div>
+          {latencyQuery.isError && <p className="text-xs text-slate-400">Warehouse unavailable.</p>}
+          {latencyQuery.data && (
+            <>
+              <div className="text-[11px] uppercase tracking-wide text-slate-400">Average across paths</div>
+              <Sparkline
+                values={latencyPoints.map((p) => p.avg_lee_minutes)}
+                threshold={LEE_WARNING_MINUTES}
+                label="Average end-to-end latency over 24 hours"
+              />
+              <div className="mt-2 text-[11px] uppercase tracking-wide text-slate-400">Worst path</div>
+              <Sparkline
+                values={latencyPoints.map((p) => p.max_lee_minutes)}
+                threshold={LEE_WARNING_MINUTES}
+                className="text-warn"
+                label="Worst end-to-end latency over 24 hours"
+              />
+            </>
+          )}
+        </section>
+        <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-2 flex items-baseline justify-between">
+            <h2 className="font-semibold">CPU by node — 24h</h2>
+            <Link to="/resources" className="text-xs text-accent">
+              Resources →
+            </Link>
+          </div>
+          {nodesQuery.isError && <p className="text-xs text-slate-400">Warehouse unavailable.</p>}
+          <ul className="flex flex-col gap-2">
+            {(nodesQuery.data?.nodes ?? []).map((node) => (
+              <li key={node.node_name}>
+                <div className="flex justify-between text-xs">
+                  <span className="truncate">{node.node_name}</span>
+                  <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                    {node.cpu_percent === null ? "—" : `${formatNumber(node.cpu_percent)}%`}
+                  </span>
+                </div>
+                <Sparkline
+                  values={node.points.map((p) => p.cpu_percent)}
+                  threshold={80}
+                  label={`CPU for ${node.node_name} over 24 hours`}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -94,9 +178,11 @@ export default function Dashboard() {
             {(feedQuery.data ?? []).map((f) => (
               <li key={f.id} className="flex items-start gap-2 py-2">
                 <span
-                  className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${SEVERITY_BADGE[f.severity]}`}
+                  className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                    f.kind === "insight" ? INSIGHT_BADGE : SEVERITY_BADGE[f.severity]
+                  }`}
                 >
-                  {f.severity}
+                  {f.kind === "insight" ? "insight" : f.severity}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{f.title}</div>

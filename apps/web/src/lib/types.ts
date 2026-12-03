@@ -113,6 +113,7 @@ export interface Finding {
   agent_id: string;
   agent_run_id: string;
   severity: Severity;
+  kind: FindingKind;
   entity_type: string;
   entity_name: string;
   title: string;
@@ -126,9 +127,36 @@ export interface Finding {
   updated_at: string;
 }
 
+export type FindingKind = "alert" | "insight";
+
 export interface FindingsSummary {
   open_by_severity: Record<Severity, number>;
   open_by_entity_type: Record<string, number>;
+  open_by_kind: Record<FindingKind, number>;
+}
+
+/** One warehouse query an agent or follow-up answer ran, kept as evidence. */
+export interface QueryEvidence {
+  id: string;
+  sql: string;
+  purpose: string;
+  row_count: number;
+  columns: string[];
+  sample_rows: Record<string, unknown>[];
+  error: string | null;
+}
+
+export interface FindingQuestion {
+  id: string;
+  finding_id: string;
+  question: string;
+  answer: string | null;
+  status: "pending" | "answered" | "error";
+  error: string | null;
+  evidence: { queries?: QueryEvidence[] };
+  cost_estimate_usd: number | null;
+  created_at: string;
+  answered_at: string | null;
 }
 
 export interface PipelinePath {
@@ -203,4 +231,41 @@ export interface ConnectorUsageResponse {
   unavailable_tables: string[];
   types: ConnectorTypeUsage[];
   components: ConnectorComponent[];
+}
+
+export interface LatencyTrendPoint {
+  batchdate: string;
+  avg_lee_minutes: number | null;
+  max_lee_minutes: number | null;
+  paths: number;
+}
+
+export interface LatencyTrend {
+  hours: number;
+  unavailable_tables: string[];
+  points: LatencyTrendPoint[];
+}
+
+export interface NodePoint {
+  batchdate: string;
+  cpu_percent: number | null;
+  free_mem_bytes: number | null;
+}
+
+export interface NodeSummary {
+  node_name: string;
+  striim_version: string | null;
+  uptime: string | null;
+  cpu_percent: number | null;
+  free_mem_bytes: number | null;
+  points: NodePoint[];
+}
+
+export interface NodesResponse {
+  as_of: string | null;
+  hours: number;
+  unavailable_tables: string[];
+  nodes: NodeSummary[];
+  memory: { name: string; value_bytes: number | null }[];
+  disks: { mount: string; used_bytes: number | null; total_bytes: number | null; usable_bytes: number | null }[];
 }

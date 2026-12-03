@@ -24,6 +24,15 @@ class Severity(StrEnum):
     INFO = "info"
 
 
+class FindingKind(StrEnum):
+    #: A condition that is true *now*: re-detected each run while it lasts,
+    #: auto-resolved once a successful run no longer sees it.
+    ALERT = "alert"
+    #: An analysis (a correlation, a pattern over days). Not re-checked each
+    #: run, so it stays open until a person resolves it.
+    INSIGHT = "insight"
+
+
 @dataclass
 class Finding:
     severity: Severity
@@ -33,6 +42,26 @@ class Finding:
     summary: str
     recommended_action: str | None = None
     evidence: dict[str, Any] = field(default_factory=dict)  # e.g. {"sql": ..., "rows": [...]}
+    kind: FindingKind = FindingKind.ALERT
+
+
+@dataclass
+class OpenFinding:
+    """A still-open finding from the app DB, handed to agents that reason
+    across other agents' results (the Correlator, Log Triage)."""
+
+    agent_key: str
+    severity: str
+    kind: str
+    entity_type: str
+    entity_name: str
+    title: str
+    summary: str
+    recommended_action: str | None
+    first_seen_at: datetime
+    last_seen_at: datetime
+    occurrence_count: int = 1
+    evidence: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -43,6 +72,11 @@ class AgentContext:
     model_router: ModelRouter
     params: dict[str, Any] = field(default_factory=dict)
     triggered_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    #: Every agent's open findings (this agent's own included) at the time of this run.
+    open_findings: list[OpenFinding] = field(default_factory=list)
+    #: Why this run happened: "schedule", "manual", or "findings" (dispatched
+    #: because new findings appeared — see ``BaseAgent.trigger_on_new_findings``).
+    trigger: str = "schedule"
 
 
 class BaseAgent(ABC):
@@ -55,6 +89,12 @@ class BaseAgent(ABC):
     category: str
     #: Default Celery Beat cron expression; overridable per-deployment from Settings.
     default_schedule_cron: str
+    #: Also dispatch this agent, outside its schedule, when another agent
+    #: opens a new alert while at least ``trigger_min_open_alerts`` alerts are
+    #: open — rate-limited to once per ``trigger_cooldown_minutes``.
+    trigger_on_new_findings: bool = False
+    trigger_min_open_alerts: int = 2
+    trigger_cooldown_minutes: int = 60
 
     @abstractmethod
     async def run(self, ctx: AgentContext) -> list[Finding]:

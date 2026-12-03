@@ -3,16 +3,18 @@ import { useState } from "react";
 
 import FindingsList from "../components/FindingsList";
 import { apiGet } from "../lib/api";
-import type { Finding, FindingStatus, Severity } from "../lib/types";
+import type { Finding, FindingKind, FindingStatus, Severity } from "../lib/types";
 
 export default function Findings() {
   const [severity, setSeverity] = useState<Severity | "">("");
   const [status, setStatus] = useState<FindingStatus | "">("new");
+  const [kind, setKind] = useState<FindingKind | "">("");
 
   const params = new URLSearchParams();
   if (severity) params.set("severity", severity);
   if (status) params.set("status", status);
-  const queryKey = ["findings", severity, status];
+  if (kind) params.set("kind", kind);
+  const queryKey = ["findings", severity, status, kind];
 
   const findingsQuery = useQuery({
     queryKey,
@@ -24,10 +26,22 @@ export default function Findings() {
     <div>
       <h1 className="mb-1 text-xl font-semibold">Findings</h1>
       <p className="mb-4 max-w-xl text-sm text-slate-500 dark:text-slate-400">
-        Everything every agent has produced, across resources, pipelines, and connectors alike.
+        Everything every agent has produced. Alerts are conditions that are true right now and resolve
+        themselves once they clear; insights are the Cross-Table Correlator's analyses, which stay open
+        until you resolve them. Ask a follow-up on any of them.
       </p>
 
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
+        <select
+          value={kind}
+          onChange={(e) => setKind(e.target.value as FindingKind | "")}
+          aria-label="Type"
+          className="rounded-lg border border-slate-200 bg-transparent px-2.5 py-1.5 text-sm dark:border-slate-700"
+        >
+          <option value="">Alerts and insights</option>
+          <option value="alert">Alerts</option>
+          <option value="insight">Insights</option>
+        </select>
         <select
           value={severity}
           onChange={(e) => setSeverity(e.target.value as Severity | "")}

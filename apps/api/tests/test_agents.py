@@ -15,7 +15,7 @@ def no_broker(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """POST /agents/{key}/run calls run_agent_task.delay(...) — stub it so
     these tests need no real Celery broker."""
     calls: list[str] = []
-    monkeypatch.setattr(agents_route.run_agent_task, "delay", lambda run_id: calls.append(run_id))
+    monkeypatch.setattr(agents_route.run_agent_task, "delay", lambda run_id, *_args: calls.append(run_id))
     return calls
 
 

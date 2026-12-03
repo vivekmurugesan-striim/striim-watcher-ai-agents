@@ -89,5 +89,5 @@ async def run_agent_route(key: str, db: AsyncSession = Depends(get_db)) -> Agent
     await db.commit()
     await db.refresh(run)
 
-    run_agent_task.delay(run.id)
+    run_agent_task.delay(run.id, "manual")
     return run

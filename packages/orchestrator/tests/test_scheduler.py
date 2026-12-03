@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from appdb import async_session_maker
-from appdb.models import Agent, AgentRun
+from appdb.models import Agent, AgentRun, Finding
 from sqlalchemy import select
 
 from orchestrator import scheduler, tasks
@@ -18,7 +18,7 @@ def no_broker(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """dispatch_due_agents calls run_agent.delay(...) — stub it so these tests
     need no real Celery broker, and so dispatches can be inspected directly."""
     calls: list[str] = []
-    monkeypatch.setattr(tasks.run_agent, "delay", lambda run_id: calls.append(run_id))
+    monkeypatch.setattr(tasks.run_agent, "delay", lambda run_id, *_args: calls.append(run_id))
     return calls
 
 
@@ -117,3 +117,48 @@ async def test_marks_runs_abandoned_mid_flight_as_failed(db_clean: None, no_brok
     assert abandoned_row.finished_at is not None and "abandoned" in (abandoned_row.error or "")
     assert in_flight_row is not None and in_flight_row.status == "running"  # may still be working
     assert finished_row is not None and finished_row.status == "success"
+
+
+async def test_new_alerts_trigger_the_correlator_outside_its_schedule(
+    db_clean: None, monkeypatch: pytest.MonkeyPatch
+):
+    dispatched: list[tuple[str, str]] = []
+    monkeypatch.setattr(tasks.run_agent, "delay", lambda run_id, trigger="schedule": dispatched.append((run_id, trigger)))
+
+    async with async_session_maker() as session:
+        await sync_agents_from_registry(session)
+        agents = {a.key: a for a in (await session.execute(select(Agent))).scalars()}
+        correlator, other = agents["cross-table-correlator"], agents["test-probe-agent"]
+        correlator.schedule_cron = "0 0 1 1 *"  # yearly: keeps the cron path out of this test
+        now = datetime.now(UTC)
+        session.add(AgentRun(agent_id=correlator.id, status="success", started_at=now - timedelta(minutes=90)))
+        other_run = AgentRun(agent_id=other.id, status="success")
+        session.add(other_run)
+        await session.commit()
+        correlator_id, other_id, other_run_id = correlator.id, other.id, other_run.id
+
+    async def correlator_triggers() -> list[str]:
+        await scheduler._dispatch_due_agents_async()
+        async with async_session_maker() as session:
+            runs = {
+                r.id for r in (await session.execute(select(AgentRun).where(AgentRun.agent_id == correlator_id))).scalars()
+            }
+        return [trigger for run_id, trigger in dispatched if run_id in runs]
+
+    async def add_alert(title: str) -> None:
+        async with async_session_maker() as session:
+            session.add(
+                Finding(agent_id=other_id, agent_run_id=other_run_id, severity="warning", entity_type="application",
+                        entity_name="app", title=title, summary="s", evidence={})
+            )
+            await session.commit()
+
+    await add_alert("first")
+    assert await correlator_triggers() == []  # one open alert isn't enough to correlate
+
+    await add_alert("second")
+    assert await correlator_triggers() == ["findings"]
+
+    await add_alert("third")
+    assert await correlator_triggers() == ["findings"]  # cooldown: not again within the hour
+

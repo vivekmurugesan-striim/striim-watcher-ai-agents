@@ -26,8 +26,8 @@ export default function Agents() {
       {agentsQuery.isError && <p className="text-sm text-crit">Failed to load agents.</p>}
       {agentsQuery.data && agentsQuery.data.length === 0 && (
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          No agents registered yet. The five built-in agents land in Phase 3/4 — this screen will
-          populate itself the moment the first one does.
+          No agents registered yet. The API registers the built-in agents when it starts — if this
+          stays empty, check the API logs.
         </p>
       )}
       {agentsQuery.data && agentsQuery.data.length > 0 && (
