@@ -12,16 +12,18 @@ dispatch tick — no redeploy, no Beat restart.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from appdb import async_session_maker
 from appdb.models import AgentRun
 from appdb.models.agent import Agent
 from croniter import croniter
-from sqlalchemy import select
+from sqlalchemy import CursorResult, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 from sw_agents.registry import list_agents
 
-from orchestrator.celery_app import celery_app, run_async
+from orchestrator.celery_app import STALE_RUN_MINUTES, celery_app, run_async
 
 
 @celery_app.task(name="orchestrator.dispatch_due_agents")
@@ -40,6 +42,8 @@ async def _dispatch_due_agents_async() -> int:
     dispatched = 0
 
     async with async_session_maker() as session:
+        await fail_abandoned_runs(session, now)
+
         agents = (
             await session.execute(select(Agent).where(Agent.enabled.is_(True)))
         ).scalars().all()
@@ -72,3 +76,24 @@ async def _dispatch_due_agents_async() -> int:
             dispatched += 1
 
     return dispatched
+
+
+async def fail_abandoned_runs(session: AsyncSession, now: datetime) -> int:
+    """Marks runs that have been "running" for over ``STALE_RUN_MINUTES`` as
+    failed. A worker that dies or restarts mid-run never records a result,
+    and without this those rows would show "running" indefinitely."""
+    cutoff = now - timedelta(minutes=STALE_RUN_MINUTES)
+    result: CursorResult[Any] = await session.execute(  # type: ignore[assignment]
+        update(AgentRun)
+        .where(AgentRun.status == "running", AgentRun.started_at < cutoff)
+        .values(
+            status="error",
+            finished_at=now,
+            error=(
+                f"abandoned: no result {STALE_RUN_MINUTES} minutes after starting — the worker "
+                "stopped, restarted or hit the run time limit before this run finished"
+            ),
+        )
+    )
+    await session.commit()
+    return result.rowcount or 0

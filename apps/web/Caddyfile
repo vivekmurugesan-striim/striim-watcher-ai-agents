@@ -9,6 +9,14 @@
 	handle {
 		root * /srv
 		try_files {path} /index.html
+		# Vite fingerprints everything under /assets, so those can be cached
+		# forever; index.html (also served for every client-side route) must
+		# be revalidated, or browsers keep running the previous build after
+		# a redeploy.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@notAssets not path /assets/*
+		header @notAssets Cache-Control "no-cache"
 		file_server
 	}
 }

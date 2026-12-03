@@ -26,13 +26,13 @@ from sw_agents.base import AgentContext, Finding
 from sw_agents.builtin import register_builtin_agents
 from sw_agents.registry import get_agent
 
-from orchestrator.celery_app import celery_app, run_async
+from orchestrator.celery_app import RUN_TIME_LIMIT_SECONDS, celery_app, run_async
 
 register_builtin_adapters()
 register_builtin_agents()
 
 
-@celery_app.task(name="orchestrator.run_agent")
+@celery_app.task(name="orchestrator.run_agent", time_limit=RUN_TIME_LIMIT_SECONDS)
 def run_agent(agent_run_id: str) -> None:
     run_async(_run_agent_async(agent_run_id))
 

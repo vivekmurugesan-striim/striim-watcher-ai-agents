@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from appdb import async_session_maker
 from appdb.models import Agent, AgentRun
@@ -91,3 +93,27 @@ async def test_skips_disabled_agents(db_clean: None, no_broker: list[str]):
 async def test_returns_zero_when_nothing_is_registered(db_clean: None, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(scheduler, "list_agents", list)
     assert await scheduler._dispatch_due_agents_async() == 0
+
+
+async def test_marks_runs_abandoned_mid_flight_as_failed(db_clean: None, no_broker: list[str]):
+    async with async_session_maker() as session:
+        await sync_agents_from_registry(session)
+        agent = (await session.execute(select(Agent).where(Agent.key == "test-probe-agent"))).scalar_one()
+        now = datetime.now(UTC)
+        abandoned = AgentRun(agent_id=agent.id, status="running", started_at=now - timedelta(hours=3))
+        in_flight = AgentRun(agent_id=agent.id, status="running", started_at=now - timedelta(minutes=2))
+        finished = AgentRun(
+            agent_id=agent.id, status="success", started_at=now - timedelta(hours=4), finished_at=now
+        )
+        session.add_all([abandoned, in_flight, finished])
+        await session.commit()
+        ids = (abandoned.id, in_flight.id, finished.id)
+
+    await scheduler._dispatch_due_agents_async()
+
+    async with async_session_maker() as session:
+        abandoned_row, in_flight_row, finished_row = [await session.get(AgentRun, i) for i in ids]
+    assert abandoned_row is not None and abandoned_row.status == "error"
+    assert abandoned_row.finished_at is not None and "abandoned" in (abandoned_row.error or "")
+    assert in_flight_row is not None and in_flight_row.status == "running"  # may still be working
+    assert finished_row is not None and finished_row.status == "success"
