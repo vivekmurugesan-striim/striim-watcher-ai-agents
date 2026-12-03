@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from croniter import croniter
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -10,6 +11,12 @@ def _validate_cron(value: str) -> str:
     if not croniter.is_valid(value):
         raise ValueError(f"{value!r} is not a valid cron expression (e.g. '*/5 * * * *')")
     return value
+
+
+class AgentParameter(BaseModel):
+    name: str
+    default: Any
+    description: str
 
 
 class AgentRead(BaseModel):
@@ -30,6 +37,14 @@ class AgentRead(BaseModel):
     #: sw_agents.registry — a row can exist (run history, config) for an
     #: agent that was since removed from the codebase.
     is_registered: bool
+    #: What the agent does, from its class in code (empty when not registered).
+    description: str = ""
+    how_it_works: list[str] = []
+    reads_tables: list[str] = []
+    ai_usage: str = ""
+    parameters: list[AgentParameter] = []
+    #: Also runs, outside its schedule, when other agents open new alerts.
+    trigger_on_new_findings: bool = False
     created_at: datetime
     updated_at: datetime
 

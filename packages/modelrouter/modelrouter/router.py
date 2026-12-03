@@ -33,9 +33,10 @@ _LITELLM_PREFIX: dict[ProviderKind, str] = {
 
 logger = logging.getLogger(__name__)
 
-#: Back-off before each retry of a rate-limited completion. Reasoning agents
-#: make several calls a minute, which free-tier quotas (e.g. Gemini's 15
-#: requests/minute) routinely trip; waiting out the window beats failing.
+#: Back-off before each retry of a rate-limited or temporarily unavailable
+#: completion. Reasoning agents make several calls a minute, which free-tier
+#: quotas (e.g. Gemini's 15 requests/minute) routinely trip, and providers
+#: answer 503 "overloaded" in bursts; waiting it out beats failing the run.
 RATE_LIMIT_BACKOFF_SECONDS = (10.0, 30.0, 60.0)
 _RETRY_DELAY = re.compile(r"retry(?:Delay)?\D{0,20}?(\d+(?:\.\d+)?)\s*s", re.IGNORECASE)
 
@@ -161,11 +162,13 @@ class ModelRouter:
                     **extra,
                 )
                 break
-            except litellm.RateLimitError as exc:
+            except (litellm.RateLimitError, litellm.ServiceUnavailableError) as exc:
                 if attempt == len(RATE_LIMIT_BACKOFF_SECONDS):
                     raise
                 delay = _retry_after(exc, RATE_LIMIT_BACKOFF_SECONDS[attempt])
-                logger.info("rate limited by %s; retrying in %.0fs", self.provider.kind, delay)
+                logger.info(
+                    "%s from %s; retrying in %.0fs", type(exc).__name__, self.provider.kind, delay
+                )
                 await asyncio.sleep(delay)
 
         usage = response.get("usage", {}) if isinstance(response, dict) else response.usage

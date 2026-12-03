@@ -26,6 +26,11 @@ async def test_list_agents_includes_the_registered_test_agent(client: AsyncClien
     assert "api-test-agent" in by_key
     assert by_key["api-test-agent"]["is_registered"] is True
     assert by_key["api-test-agent"]["enabled"] is True
+    assert by_key["api-test-agent"]["description"] == "Files one info finding."
+    assert by_key["api-test-agent"]["how_it_works"] == ["Returns a fixed finding."]
+    assert by_key["api-test-agent"]["parameters"] == [
+        {"name": "threshold", "default": 5, "description": "Unused."}
+    ]
 
 
 async def test_get_unknown_agent_is_404(client: AsyncClient):
@@ -82,3 +87,5 @@ async def test_run_now_refuses_a_db_row_whose_code_was_removed(client: AsyncClie
 
     resp = await client.post("/api/v1/agents/removed-agent/run")
     assert resp.status_code == 409
+    detail = (await client.get("/api/v1/agents/removed-agent")).json()
+    assert (detail["is_registered"], detail["description"], detail["parameters"]) == (False, "", [])

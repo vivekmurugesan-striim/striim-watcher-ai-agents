@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from appdb import get_db
 from appdb.models import Agent, AgentRun, AIProvider, DataSource
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sw_agents.registry import list_agents
 
-from app.schemas.agent import AgentRead, AgentUpdate
+from app.schemas.agent import AgentParameter, AgentRead, AgentUpdate
 from app.schemas.agent_run import AgentRunRead
 
 router = APIRouter(tags=["agents"])
@@ -18,8 +20,25 @@ def _registered_keys() -> set[str]:
     return {cls.key for cls in list_agents()}
 
 
+def _docs(key: str) -> dict[str, Any]:
+    cls = next((c for c in list_agents() if c.key == key), None)
+    if cls is None:
+        return {}
+    return {
+        "description": cls.description,
+        "how_it_works": list(cls.how_it_works),
+        "reads_tables": list(cls.reads_tables),
+        "ai_usage": cls.ai_usage,
+        "parameters": [
+            AgentParameter(name=p.name, default=p.default, description=p.description) for p in cls.parameters
+        ],
+        "trigger_on_new_findings": cls.trigger_on_new_findings,
+    }
+
+
 def _to_read(agent: Agent, registered_keys: set[str]) -> AgentRead:
     return AgentRead(
+        **_docs(agent.key),
         id=agent.id,
         key=agent.key,
         name=agent.name,

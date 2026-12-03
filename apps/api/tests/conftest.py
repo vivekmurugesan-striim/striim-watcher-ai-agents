@@ -7,7 +7,7 @@ from appdb import Base, async_session_maker, engine
 from connectors.builtin import register_builtin_adapters
 from httpx import ASGITransport, AsyncClient
 from orchestrator.registry_sync import sync_agents_from_registry
-from sw_agents.base import AgentContext, BaseAgent, Finding, Severity
+from sw_agents.base import AgentContext, BaseAgent, Finding, ParamDoc, Severity
 from sw_agents.registry import register
 
 from app.main import app
@@ -25,6 +25,11 @@ class APITestAgent(BaseAgent):
     name = "API Test Agent"
     category = "test"
     default_schedule_cron = "*/5 * * * *"
+    description = "Files one info finding."
+    how_it_works = ("Returns a fixed finding.",)
+    reads_tables = ("nothing",)
+    ai_usage = "None."
+    parameters = (ParamDoc("threshold", 5, "Unused."),)
 
     async def run(self, ctx: AgentContext) -> list[Finding]:
         return [Finding(severity=Severity.INFO, entity_type="test", entity_name="x", title="t", summary="s")]

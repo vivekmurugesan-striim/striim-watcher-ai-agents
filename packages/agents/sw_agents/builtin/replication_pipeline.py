@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from statistics import mean
 from typing import Any
 
-from sw_agents.base import AgentContext, BaseAgent, Finding, Severity
+from sw_agents.base import AgentContext, BaseAgent, Finding, ParamDoc, Severity
 from sw_agents.deterministic import (
     Check,
     Detection,
@@ -62,6 +62,53 @@ class ReplicationPipelineAgent(BaseAgent):
     name = "Replication Pipeline Agent"
     category = "pipelines"
     default_schedule_cron = "*/5 * * * *"
+
+    description = (
+        "Watches every Striim application as a data pipeline: is it running, is data moving "
+        "through it, and how far behind is the target."
+    )
+    how_it_works = (
+        ("Flags StriimWatcher itself when its newest poll is older than silence_threshold_minutes "
+        "— every other finding is only as fresh as that poll."),
+        ("For each app in StriimWatcher's latest poll: alerts when it has stayed in a problem "
+        "status (HALT, CRASH, UNKNOWN by default) for terminated_threshold_minutes, when it has "
+        "been backpressured for backpressure_threshold_minutes, or when input keeps arriving but "
+        "output hasn't moved for stalled_output_threshold_minutes."),
+        ("Checks end-to-end latency (LEE) per source→target path against the warning and critical "
+        "minutes."),
+        ("For running apps with recovery on, flags checkpoints that haven't advanced in "
+        "checkpoint_stale_minutes."),
+        ("Flags apps whose target keeps falling further behind the source "
+        "(striim_mon_table_comparison)."),
+        ("Windows are anchored on the newest batchdate, not the server clock; checks whose table "
+        "is missing are skipped."),
+    )
+    reads_tables = (
+        "striim_mon_appdetail",
+        "striim_mon_lee",
+        "striim_mon_checkpoint_history",
+        "striim_mon_table_comparison",
+    )
+    ai_usage = (
+        "Detection is pure SQL and thresholds — the model never decides what is wrong. One batched "
+        "call rewrites the run's detections as a plain-English summary and recommended action; if "
+        "that call fails, the finding keeps the factual text the check produced."
+    )
+    parameters = (
+        ParamDoc("lookback_minutes", 60, "History each app-status check looks at."),
+        ParamDoc("silence_threshold_minutes", 30, "Age of StriimWatcher's newest poll that counts as silent."),
+        ParamDoc("problem_statuses", ["HALT", "CRASH", "UNKNOWN"], "App statuses treated as not running."),
+        ParamDoc("terminated_threshold_minutes", 10, "How long an app must stay in a problem status."),
+        ParamDoc("backpressure_threshold_minutes", 15, "How long an app must stay backpressured."),
+        ParamDoc("stalled_output_threshold_minutes", 30, "How long output may stand still while input grows."),
+        ParamDoc("lee_lookback_minutes", 30, "Window of latency samples considered."),
+        ParamDoc("lee_warning_minutes", 5, "End-to-end latency that raises a warning."),
+        ParamDoc("lee_critical_minutes", 15, "End-to-end latency that is critical."),
+        ParamDoc("checkpoint_stale_minutes", 60, "Checkpoint age that counts as not advancing."),
+        ParamDoc("checkpoint_history_days", 7, "How far back to look for an app's last checkpoint."),
+        ParamDoc("divergence_lookback_minutes", 60, "Window for the source/target comparison."),
+        ParamDoc("divergence_min_events", 1000, "Pending events before a widening gap is flagged."),
+    )
 
     async def run(self, ctx: AgentContext) -> list[Finding]:
         checks = [

@@ -79,6 +79,15 @@ class AgentContext:
     trigger: str = "schedule"
 
 
+@dataclass(frozen=True)
+class ParamDoc:
+    """One tunable key an agent reads from ``agents.params``, for the UI and docs."""
+
+    name: str
+    default: Any
+    description: str
+
+
 class BaseAgent(ABC):
     #: Stable identifier — matches the ``agents.key`` column. Never renamed once shipped.
     key: str
@@ -95,6 +104,20 @@ class BaseAgent(ABC):
     trigger_on_new_findings: bool = False
     trigger_min_open_alerts: int = 2
     trigger_cooldown_minutes: int = 60
+
+    # What the Agents screen shows when an agent is opened. Keep these in
+    # step with ``run`` — tests check that every key read from ``ctx.params``
+    # is documented in ``parameters``.
+    #: One sentence: what the agent watches for.
+    description: str = ""
+    #: What a single run does, step by step.
+    how_it_works: tuple[str, ...] = ()
+    #: The StriimWatcher tables it reads.
+    reads_tables: tuple[str, ...] = ()
+    #: How it uses the AI provider (and what happens without one).
+    ai_usage: str = ""
+    #: Every key it reads from ``ctx.params``, with its default.
+    parameters: tuple[ParamDoc, ...] = ()
 
     @abstractmethod
     async def run(self, ctx: AgentContext) -> list[Finding]:

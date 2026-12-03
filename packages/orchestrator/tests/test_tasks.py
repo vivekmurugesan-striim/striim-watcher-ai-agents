@@ -358,3 +358,5 @@ def test_model_errors_are_described_without_provider_payloads():
     assert "rate limit" in _describe_model_error(noisy) and "{" not in _describe_model_error(noisy)
     assert _describe_model_error(BudgetExceededError("spent $0.21 of $0.20")).endswith("spent $0.21 of $0.20")
     assert _describe_model_error(ValueError("bad\n  long trace")) == "ValueError: bad"
+    overloaded = litellm.ServiceUnavailableError(message="GeminiException - {...}", llm_provider="gemini", model="m")
+    assert "unavailable" in _describe_model_error(overloaded) and "{" not in _describe_model_error(overloaded)

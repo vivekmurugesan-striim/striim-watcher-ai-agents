@@ -10,14 +10,18 @@ The full design — architecture, data model, agent catalog, wireframes, and the
 implementation plan this repo follows — lives in the design artifact produced before this code;
 ask in the session that built this repo if you need it re-shared.
 
-**Status:** Phase 3 (in progress) — the first real agent. **Resource Health** watches
-`striim_mon_node_cluster` for sustained high CPU, low/declining free memory, and Striim version
-skew across nodes, phrases what it finds via one batched LLM call (falling back to plain factual
-text if that call fails — monitoring shouldn't go dark because a model API hiccuped), and persists
-the results as `findings`. Resources and Findings show real, live results; Pipelines and
-Connectors are still placeholders — their agents land next. Settings → Data sources and AI
-providers add, test, and delete real BigQuery/PostgreSQL connections and LLM provider keys, both
-encrypted at rest.
+**Status:** Phases 0–4 are in place.
+- **Five agents** watch the deployment: Resource Health, Replication Pipeline, Connector Usage,
+  Log & Alert Triage, and the Cross-Table Correlator.
+- **The UI** shows live Pipelines, Resources and Connectors views and a Findings screen. Every
+  finding can be inspected (evidence, supporting queries) and questioned in plain English.
+- **Phase 5** (auth, audit log, production profile) is next.
+
+**Documentation**
+- [**User guide**](docs/user_guide.md): every screen, with screenshots, and common tasks.
+- [**Architecture**](docs/Architecture.md): components, workflows, data model, security model,
+  libraries.
+- [**AI providers**](docs/ai-providers.md): getting and configuring a model API key.
 
 ## Quickstart
 
@@ -56,8 +60,8 @@ packages/
                     StriimWatcher warehouse itself (that's `connectors`, below)
   connectors/      Read-only warehouse adapters (BigQuery / PostgreSQL) + the guarded SQL tool
   modelrouter/      LiteLLM-based, provider-agnostic LLM access
-  agents/          BaseAgent interface + registry + sw_agents.builtin (the shipped agents —
-                    Resource Health so far; Replication Pipeline and Connector Usage next)
+  agents/          BaseAgent interface + registry, the deterministic check framework, the
+                    LangGraph tool loop, and sw_agents.builtin (the five shipped agents)
   orchestrator/     Celery app (worker + beat): syncs the agent registry into the `agents`
                     table, dispatches whichever agents are due against their own cron
                     expression, and runs them — persisting `agent_runs` + `findings`
@@ -73,8 +77,8 @@ installed editable inside the API/worker image — see `apps/api/Dockerfile`.
 | P0 ✅ | Repo scaffold, Docker Compose, CI |
 | P1 ✅ | BigQuery + PostgreSQL adapters, Data Sources settings UI |
 | P2 ✅ | Agent core: registry sync, Celery Beat dynamic scheduling, model router, AI Providers + Agents UI |
-| P3 🚧 | Resource Health ✅, Replication Pipeline, Connector Usage agents + core UI screens |
-| P4 | Cross-Table Correlator and Log & Alert Triage agents (LangGraph) |
+| P3 ✅ | Resource Health, Replication Pipeline, Connector Usage agents + core UI screens |
+| P4 ✅ | Cross-Table Correlator and Log & Alert Triage agents (LangGraph), insights, follow-up questions |
 | P5 | Budgets, audit log, auth, production Compose profile |
 
 ## Tests & linting

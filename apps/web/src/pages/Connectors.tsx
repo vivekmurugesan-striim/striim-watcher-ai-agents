@@ -121,7 +121,7 @@ function ComponentsTable({
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <table className="w-full min-w-[820px] text-sm">
         <thead>
-          <tr className="border-b border-slate-200 text-left text-[11px] uppercase tracking-wide text-slate-400 dark:border-slate-800">
+          <tr className="whitespace-nowrap border-b border-slate-200 text-left text-[11px] uppercase tracking-wide text-slate-400 dark:border-slate-800">
             <th className="px-3 py-2 font-medium">Component</th>
             <th className="px-3 py-2 font-medium">Role</th>
             <th className="px-3 py-2 font-medium">Adapter</th>
@@ -142,15 +142,15 @@ function ComponentsTable({
                 className="border-b border-slate-100 last:border-0 dark:border-slate-800"
               >
                 <td className="px-3 py-2.5">
-                  <div className="font-medium">{c.component_name}</div>
-                  <div className="text-xs text-slate-400">{c.app_name}</div>
+                  <div className="font-medium [overflow-wrap:anywhere]">{c.component_name}</div>
+                  <div className="text-xs text-slate-400 [overflow-wrap:anywhere]">{c.app_name}</div>
                 </td>
                 <td className="px-3 py-2.5 text-xs capitalize text-slate-500 dark:text-slate-400">{c.role}</td>
                 <td className="px-3 py-2.5 text-xs">{c.connector_type ?? "—"}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatNumber(c.event_rate, 1)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatNumber(c.cpu_rate, 2)}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
-                  {c.role === "source" ? `${formatNumber(c.read_lag_minutes, 1)} min` : ""}
+                <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
+                  {c.role !== "source" ? "" : c.read_lag_minutes == null ? "—" : `${formatNumber(c.read_lag_minutes, 1)} min`}
                 </td>
                 <td
                   className={`px-3 py-2.5 text-right tabular-nums ${c.discarded_events ? "text-warn" : ""}`}

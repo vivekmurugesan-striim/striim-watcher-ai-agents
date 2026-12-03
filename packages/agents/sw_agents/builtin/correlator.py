@@ -22,7 +22,7 @@ from sw_agents.agentic import (
     format_open_findings,
     run_tool_loop,
 )
-from sw_agents.base import AgentContext, BaseAgent, Finding, FindingKind, Severity
+from sw_agents.base import AgentContext, BaseAgent, Finding, FindingKind, ParamDoc, Severity
 from sw_agents.deterministic import NoApplicableChecksError, available_tables
 
 #: Insights inform; paging-level urgency belongs to the alerts they explain.
@@ -38,6 +38,36 @@ class CrossTableCorrelatorAgent(BaseAgent):
     trigger_on_new_findings = True
     trigger_min_open_alerts = 2
     trigger_cooldown_minutes = 60
+
+    description = (
+        "An open-ended analyst: looks for relationships between other agents' alerts and across "
+        "the monitoring tables, and files the ones its queries support as insights."
+    )
+    how_it_works = (
+        ("Runs weekly (Monday 06:00 UTC) over the last sweep_lookback_hours, and also whenever "
+        "another agent opens a new alert while at least 2 alerts are open (at most once an hour), "
+        "looking at the last lookback_hours."),
+        ("Reads the open alerts, forms hypotheses (for example: does CPU on a node precede "
+        "backpressure on the apps deployed there?) and tests them with read-only SQL across any "
+        "striim_mon_* table."),
+        ("Every insight must cite at least one query that succeeded, or it is sent back. Insights "
+        "are info or warning only."),
+        ("Insights stay open until someone resolves them; they don't close by themselves like "
+        "alerts."),
+    )
+    reads_tables = ("any striim_mon_* table",)
+    ai_usage = (
+        "Entirely model-driven, in a bounded LangGraph tool loop (max_steps turns, max_queries "
+        "queries, the agent's cost budget). Quality depends on the model: assign a stronger model "
+        "to this agent for better insights."
+    )
+    parameters = (
+        ParamDoc("sweep_lookback_hours", 168, "History the weekly sweep examines."),
+        ParamDoc("lookback_hours", 24, "History examined when triggered by new alerts."),
+        ParamDoc("max_insights", 3, "Most insights filed per run."),
+        ParamDoc("max_queries", 10, "Most SQL queries per run."),
+        ParamDoc("max_steps", 10, "Most model turns per run."),
+    )
 
     async def run(self, ctx: AgentContext) -> list[Finding]:
         params = ctx.params

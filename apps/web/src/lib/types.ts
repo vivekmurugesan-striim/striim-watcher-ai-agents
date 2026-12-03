@@ -78,8 +78,20 @@ export interface Agent {
   budget_usd: number | null;
   params: Record<string, unknown>;
   is_registered: boolean;
+  description: string;
+  how_it_works: string[];
+  reads_tables: string[];
+  ai_usage: string;
+  parameters: AgentParameter[];
+  trigger_on_new_findings: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface AgentParameter {
+  name: string;
+  default: unknown;
+  description: string;
 }
 
 export interface AgentUpdate {

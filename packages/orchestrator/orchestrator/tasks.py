@@ -52,15 +52,24 @@ logger = logging.getLogger(__name__)
 def _describe_model_error(exc: Exception) -> str:
     """A message an operator can act on. Provider errors embed whole JSON
     payloads; the details stay in the worker log, not the UI."""
-    if type(exc).__name__ == "RateLimitError":
+    name = type(exc).__name__
+    if name == "RateLimitError":
         return (
             "The AI provider's rate limit was hit, even after waiting and retrying. Try again in "
             "a minute, or point this agent at a model or plan with a higher quota."
         )
+    if name in {"ServiceUnavailableError", "InternalServerError", "Timeout", "APIConnectionError"}:
+        return (
+            "The AI provider was unavailable (overloaded, erroring or unreachable), even after "
+            "retrying. Try again in a few minutes."
+        )
+    if name in {"AuthenticationError", "PermissionDeniedError"}:
+        return "The AI provider rejected the API key. Check it under Settings → AI providers."
     if isinstance(exc, BudgetExceededError):
         return f"Stopped at the per-run cost budget: {exc}"
     first_line = str(exc).strip().splitlines()[0] if str(exc).strip() else ""
-    return f"{type(exc).__name__}: {first_line}"[:500]
+    first_line = first_line.split(" - {", 1)[0]  # litellm appends the provider's raw JSON
+    return f"{name}: {first_line}"[:500]
 
 @dataclass
 class _Runtime:

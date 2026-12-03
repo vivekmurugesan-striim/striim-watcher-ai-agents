@@ -25,7 +25,15 @@ from sw_agents.agentic import (
     format_open_findings,
     run_tool_loop,
 )
-from sw_agents.base import AgentContext, BaseAgent, Finding, FindingKind, OpenFinding, Severity
+from sw_agents.base import (
+    AgentContext,
+    BaseAgent,
+    Finding,
+    FindingKind,
+    OpenFinding,
+    ParamDoc,
+    Severity,
+)
 from sw_agents.deterministic import NoApplicableChecksError, available_tables, latest_batchdate
 from sw_agents.logsig import Signature, entity_for, signature, title_for
 from sw_agents.parsing import as_utc, jsonable, sql_timestamp
@@ -90,6 +98,38 @@ class LogTriageAgent(BaseAgent):
     name = "Log & Alert Triage Agent"
     category = "log-intelligence"
     default_schedule_cron = "*/5 * * * *"
+
+    description = (
+        "Groups Striim ERROR/WARN log lines and StriimWatcher Smart Alerts into recurring "
+        "signatures, flags bursts and never-before-seen errors, and has the model explain each one."
+    )
+    how_it_works = (
+        ("Reads the last window_minutes of striim_mon_log_watcher (INFO, DEBUG and TRACE are "
+        "ignored)."),
+        ("Groups lines by a signature: the Java logger and method, or the Smart Alert type, with "
+        "ids, numbers and addresses masked out."),
+        ("Compares each signature with the previous baseline_days. A group becomes a finding when "
+        "it occurs burst_threshold or more times in the window, or when its signature has never "
+        "been seen before."),
+        ("The model triages new groups — severity, what it means, related open findings — and may "
+        "run a few read-only queries to check. Groups it already explained keep that explanation, "
+        "so a long burst costs one model call, not one every run."),
+        "Quiet windows make no model call at all.",
+    )
+    reads_tables = ("striim_mon_log_watcher", "any striim_mon_* table the model chooses to query")
+    ai_usage = (
+        "Deciding what is a cluster and whether it is new is deterministic; the model only ranks "
+        "and explains, using read-only SQL through the guard. If the call fails, findings are "
+        "still filed with factual text and retried on the next run."
+    )
+    parameters = (
+        ParamDoc("window_minutes", 30, "Log window each run examines (StriimWatcher polls about every 15 min)."),
+        ParamDoc("baseline_days", 30, "History used to decide whether a signature is new."),
+        ParamDoc("burst_threshold", 10, "Occurrences in the window that make a known signature a finding."),
+        ParamDoc("max_clusters", 8, "Most groups triaged per run (new signatures first)."),
+        ParamDoc("max_queries", 6, "Most SQL queries the model may run per triage."),
+        ParamDoc("max_steps", 5, "Most model turns per triage."),
+    )
 
     async def run(self, ctx: AgentContext) -> list[Finding]:
         params = ctx.params
