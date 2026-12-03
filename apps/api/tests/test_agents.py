@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from appdb import async_session_maker
 from appdb.models import Agent
@@ -46,6 +48,17 @@ async def test_update_schedule_and_enabled(client: AsyncClient):
     body = resp.json()
     assert body["enabled"] is False
     assert body["schedule_cron"] == "0 * * * *"
+
+
+async def test_next_run_follows_the_schedule_and_stops_when_disabled(client: AsyncClient):
+    resp = await client.patch("/api/v1/agents/api-test-agent", json={"schedule_cron": "0 6 * * *"})
+    next_run = datetime.fromisoformat(resp.json()["next_run_at"])
+    now = datetime.now(UTC)
+    assert (next_run.hour, next_run.minute, next_run.utcoffset()) == (6, 0, timedelta(0))
+    assert now < next_run <= now + timedelta(days=1)
+
+    resp = await client.patch("/api/v1/agents/api-test-agent", json={"enabled": False})
+    assert resp.json()["next_run_at"] is None
 
 
 async def test_update_rejects_an_invalid_cron_expression(client: AsyncClient):

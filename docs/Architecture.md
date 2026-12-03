@@ -502,7 +502,7 @@ All routes are under `/api/v1`. Interactive docs are at `http://localhost:8000/d
 | `GET/POST /data-sources`, `GET/PATCH/DELETE /data-sources/{id}` | Manage warehouse connections |
 | `POST /data-sources/{id}/test`, `GET /data-sources/{id}/tables` | Test a connection; list the tables it can see |
 | `GET/POST /ai-providers`, `GET/PATCH/DELETE /ai-providers/{id}` | Manage LLM providers |
-| `GET /agents`, `GET/PATCH /agents/{key}` | List agents (with descriptions and parameters); change enabled, schedule, data source, provider, model, budget, params |
+| `GET /agents`, `GET/PATCH /agents/{key}` | List agents (with descriptions, parameters and the schedule's next fire time, `next_run_at`); change enabled, schedule, data source, provider, model, budget, params |
 | `POST /agents/{key}/run` | Run an agent now |
 | `GET /agent-runs?agent_key=&limit=`, `GET /agent-runs/{id}` | Run history |
 | `GET /findings?status=&severity=&kind=&entity_type=&agent_id=&limit=` | Findings |

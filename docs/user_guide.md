@@ -101,14 +101,44 @@ The Dashboard refreshes itself. Warehouse-backed cards are cached for up to a mi
 There is one card per agent, each with a one-line description of what it watches for. On each
 card you can:
 
-- **Enable or disable** the agent with the checkbox on the left. A disabled agent keeps its
+- **Enable or pause** the agent with the checkbox on the left. A paused agent keeps its
   findings and history but stops running.
-- **Change the schedule** by editing the cron expression and clicking away. For example
-  `*/5 * * * *` means every 5 minutes, `0 * * * *` hourly, and `0 6 * * 1` Mondays at 06:00 UTC.
-  The new schedule takes effect within about 15 seconds.
+- **See when it runs**: the schedule box reads in plain English (for example *Every 5 minutes*
+  or *Every Monday at 06:00 UTC*), with the time until the next run below it. Hover over that
+  line for the exact local date and time. A paused agent shows *Paused*.
+- **Change the schedule**: click the schedule box (described below).
 - **Run now**: start a run immediately, outside the schedule.
 - **Details**: see what the agent does (described below).
 - **Runs**: show the last five runs.
+
+### Changing an agent's schedule
+
+Click an agent's schedule box to open the schedule editor under the card.
+
+![Schedule editor](images/agent-schedule.png)
+
+1. Under **Run**, pick how often:
+   - **Every few minutes**: every 1, 2, 3, 5, 10, 15, 20 or 30 minutes.
+   - **Every few hours**: every 1, 2, 3, 4, 6, 8 or 12 hours, at a chosen number of minutes past
+     the hour.
+   - **Once a day**: at a time of day.
+   - **On chosen days of the week**: click the days to toggle them (**Weekdays** picks Monday
+     to Friday), then set the time.
+   - **Custom (cron expression)**: any five-field cron expression (minute, hour, day of month,
+     month, day of week), for schedules the other options can't express, such as
+     `*/10 9-17 * * 1-5` (every 10 minutes during business hours on weekdays).
+2. Check the **Will run** line, which reads the schedule back in plain English.
+3. Click **Save schedule**. The new schedule takes effect within about 15 seconds. If the
+   expression isn't valid, the editor says why and nothing is changed. **Cancel** discards the
+   draft.
+
+All schedule times are in **UTC**, because that's how the scheduler evaluates them. Next to each
+time, the editor shows what it is in your own time zone. The UTC time stays fixed, so its local
+reading moves by an hour when your clocks change for daylight saving.
+
+Running an agent more often also means more warehouse queries and more AI calls, which add to
+cost. This matters most for the Correlator, which uses the model for its whole run. The other
+agents call the model to word their findings.
 
 ### Agent details
 

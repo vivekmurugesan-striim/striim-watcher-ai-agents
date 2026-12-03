@@ -84,6 +84,7 @@ export interface Agent {
   ai_usage: string;
   parameters: AgentParameter[];
   trigger_on_new_findings: boolean;
+  next_run_at: string | null;
   created_at: string;
   updated_at: string;
 }
