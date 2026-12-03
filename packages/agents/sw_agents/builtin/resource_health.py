@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from statistics import mean
 from typing import Any
 
-from sw_agents.base import AgentContext, BaseAgent, Finding, Severity
+from sw_agents.base import AgentContext, BaseAgent, Finding, ParamDoc, Severity
 from sw_agents.deterministic import Check, Detection, run_checks, summarize_detections
 from sw_agents.parsing import parse_bytes, to_float
 
@@ -39,6 +39,34 @@ class ResourceHealthAgent(BaseAgent):
     name = "Resource Health Agent"
     category = "infrastructure"
     default_schedule_cron = "*/15 * * * *"
+
+    description = (
+        "Watches each Striim node's CPU and free memory, and flags nodes that run hot, run short "
+        "of memory, or are on a different Striim version from the rest of the cluster."
+    )
+    how_it_works = (
+        "Reads every node's samples from the last lookback_minutes of striim_mon_node_cluster.",
+        ("Averages CPU over that window and compares it with the warning and critical thresholds. "
+        "CPU is per-core, so an 8-core node can legitimately reach 800%: tune the thresholds to "
+        "your core count."),
+        ("Checks the latest free memory against its thresholds, and notes when free memory has "
+        "been falling across the window."),
+        "Raises a warning when nodes report different Striim versions.",
+        "Findings close by themselves once a later run no longer sees the condition.",
+    )
+    reads_tables = ("striim_mon_node_cluster",)
+    ai_usage = (
+        "Detection is pure SQL and thresholds — the model never decides what is wrong. One batched "
+        "call rewrites the run's detections as a plain-English summary and recommended action; if "
+        "that call fails, the finding keeps the factual text the check produced."
+    )
+    parameters = (
+        ParamDoc("lookback_minutes", 120, "How much node history each run looks at."),
+        ParamDoc("cpu_warning_pct", 600.0, "Average per-core CPU % that raises a warning."),
+        ParamDoc("cpu_critical_pct", 800.0, "Average per-core CPU % that raises a critical."),
+        ParamDoc("freemem_warning_bytes", 1 * 1024**3, "Free memory (bytes) below which a node is flagged."),
+        ParamDoc("freemem_critical_bytes", 256 * 1024**2, "Free memory (bytes) that is critical."),
+    )
 
     async def run(self, ctx: AgentContext) -> list[Finding]:
         checks = [Check("node-health", ("striim_mon_node_cluster",), lambda: self._node_health(ctx))]

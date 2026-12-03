@@ -68,3 +68,30 @@ export function evidenceQueries(evidence: Record<string, unknown>): QueryEvidenc
   return Array.isArray(queries) ? (queries as QueryEvidence[]) : [];
 }
 
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** Plain-English reading of the cron shapes agents use; anything else is shown as-is. */
+export function describeCron(expr: string): string {
+  const parts = expr.trim().split(/\s+/);
+  if (parts.length !== 5) return expr;
+  const [minute, hour, dom, month, dow] = parts;
+  const everyDay = dom === "*" && month === "*";
+  const at = (h: string, m: string) => `${h.padStart(2, "0")}:${m.padStart(2, "0")} UTC`;
+  const step = /^\*\/(\d+)$/;
+  if (everyDay && dow === "*" && hour === "*") {
+    const m = minute.match(step);
+    if (m) return m[1] === "1" ? "Every minute" : `Every ${m[1]} minutes`;
+    if (minute === "*") return "Every minute";
+    if (/^\d+$/.test(minute)) return minute === "0" ? "Every hour" : `Every hour at :${minute.padStart(2, "0")}`;
+  }
+  if (everyDay && dow === "*" && /^\d+$/.test(minute)) {
+    const h = hour.match(step);
+    if (h) return `Every ${h[1]} hours`;
+    if (/^\d+$/.test(hour)) return `Every day at ${at(hour, minute)}`;
+  }
+  if (everyDay && /^[0-6]$/.test(dow) && /^\d+$/.test(minute) && /^\d+$/.test(hour)) {
+    return `Every ${WEEKDAYS[Number(dow)]} at ${at(hour, minute)}`;
+  }
+  return expr;
+}

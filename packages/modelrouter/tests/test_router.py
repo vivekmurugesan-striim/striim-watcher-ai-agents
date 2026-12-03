@@ -86,6 +86,13 @@ async def test_rate_limits_are_retried_using_the_providers_suggested_delay(fake_
     assert fake_litellm["sleeps"] == [56.0, 30.0]
 
 
+async def test_temporary_unavailability_is_retried(fake_litellm):
+    overloaded = litellm.ServiceUnavailableError(message="overloaded", llm_provider="gemini", model="gemini-x")
+    fake_litellm["responses"] = [overloaded, _response("ok")]
+    assert (await ModelRouter(PROVIDER).complete([{"role": "user", "content": "x"}])).content == "ok"
+    assert fake_litellm["sleeps"] == [10.0]
+
+
 async def test_rate_limits_give_up_eventually(fake_litellm):
     fake_litellm["responses"] = [_rate_limited() for _ in range(4)]
     with pytest.raises(litellm.RateLimitError):

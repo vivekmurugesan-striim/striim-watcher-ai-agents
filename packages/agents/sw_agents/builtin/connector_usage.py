@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from sw_agents.base import AgentContext, BaseAgent, Finding, Severity
+from sw_agents.base import AgentContext, BaseAgent, Finding, ParamDoc, Severity
 from sw_agents.deterministic import (
     Check,
     Detection,
@@ -58,6 +58,51 @@ class ConnectorUsageAgent(BaseAgent):
     name = "Connector Usage Agent"
     category = "connectors"
     default_schedule_cron = "0 * * * *"
+
+    description = (
+        "Watches individual sources and targets: is each source keeping up with its database, is "
+        "each target accepting what it is sent, and is an Oracle OJet reader under memory or "
+        "transaction pressure."
+    )
+    how_it_works = (
+        ("Source read lag: flags a source whose lag stays above the warning or critical minutes "
+        "for min_consecutive_samples polls, or that hasn't read new data for "
+        "source_freshness_warning_minutes."),
+        "Target discards: flags a target that is discarding events.",
+        ("OJet memory: flags an OJet reader whose memory use stays above the warning or critical "
+        "percentage for ojet_min_consecutive_samples polls."),
+        "OJet spill: flags OJet transactions spilling to disk.",
+        ("Oracle open transactions: flags transactions that have been open longer than the warning "
+        "or critical minutes."),
+        ("Most of these tables are optional StriimWatcher features, and the OJet ones only exist "
+        "for Oracle sources: a check whose table is missing is skipped. Connector-type usage "
+        "share is shown on the Connectors screen, not raised as findings."),
+    )
+    reads_tables = (
+        "striim_mon_source_information",
+        "striim_mon_target_information",
+        "striim_mon_ojet_ext_metrics",
+        "striim_mon_ojet_metrics",
+        "striim_mon_oracle_open_trx",
+    )
+    ai_usage = (
+        "Detection is pure SQL and thresholds — the model never decides what is wrong. One batched "
+        "call rewrites the run's detections as a plain-English summary and recommended action; if "
+        "that call fails, the finding keeps the factual text the check produced."
+    )
+    parameters = (
+        ParamDoc("lookback_minutes", 60, "History each source/target check looks at."),
+        ParamDoc("read_lag_warning_minutes", 5, "Source read lag that raises a warning."),
+        ParamDoc("read_lag_critical_minutes", 30, "Source read lag that is critical."),
+        ParamDoc("min_consecutive_samples", 2, "Consecutive polls a lag must persist for."),
+        ParamDoc("source_freshness_warning_minutes", 240, "Minutes without new source data that is flagged."),
+        ParamDoc("ojet_memory_warning_pct", 85.0, "OJet memory use % that raises a warning."),
+        ParamDoc("ojet_memory_critical_pct", 95.0, "OJet memory use % that is critical."),
+        ParamDoc("ojet_min_consecutive_samples", 3, "Consecutive polls OJet memory must stay high."),
+        ParamDoc("open_transaction_warning_minutes", 30, "Open Oracle transaction age that raises a warning."),
+        ParamDoc("open_transaction_critical_minutes", 120, "Open Oracle transaction age that is critical."),
+        ParamDoc("open_transaction_lookback_minutes", 180, "Window of open-transaction samples considered."),
+    )
 
     async def run(self, ctx: AgentContext) -> list[Finding]:
         checks = [
