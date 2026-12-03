@@ -111,6 +111,13 @@ function FindingCard({ finding, queryKey }: { finding: Finding; queryKey: unknow
             <button onClick={() => toggle("ask")} className="text-accent" aria-expanded={panel === "ask"}>
               {panel === "ask" ? "Hide questions" : "Ask a follow-up"}
             </button>
+            <Link
+              to={`/chat?finding=${encodeURIComponent(finding.id)}`}
+              className="text-accent"
+              title="Ask about this finding in Chat, alongside your other findings and deployment data"
+            >
+              Discuss in Chat
+            </Link>
           </div>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">

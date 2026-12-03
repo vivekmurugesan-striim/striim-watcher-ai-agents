@@ -7,6 +7,7 @@ const NAV_ITEMS = [
   { to: "/resources", label: "Resources" },
   { to: "/connectors", label: "Connectors" },
   { to: "/findings", label: "Findings" },
+  { to: "/chat", label: "Chat" },
   { to: "/settings/data-sources", label: "Settings" },
 ];
 

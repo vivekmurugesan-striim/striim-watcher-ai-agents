@@ -284,3 +284,29 @@ export interface NodesResponse {
   memory: { name: string; value_bytes: number | null }[];
   disks: { mount: string; used_bytes: number | null; total_bytes: number | null; usable_bytes: number | null }[];
 }
+
+export type ChatScope = "findings" | "agents" | "pipelines" | "resources" | "connectors";
+
+export interface ChatConversation {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversation_id: string;
+  question: string;
+  scopes: ChatScope[];
+  finding_id: string | null;
+  finding_title: string | null;
+  answer: string | null;
+  status: "pending" | "answered" | "error";
+  error: string | null;
+  /** queries: warehouse queries behind the answer; context: one line per topic sent to the model. */
+  evidence: { queries?: QueryEvidence[]; context?: string[] };
+  cost_estimate_usd: number | null;
+  created_at: string;
+  answered_at: string | null;
+}

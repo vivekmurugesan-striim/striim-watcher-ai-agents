@@ -9,3 +9,60 @@
 body {
   @apply bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100;
 }
+
+/* Model answers on the Chat screen (rendered Markdown). */
+.chat-md > :first-child {
+  margin-top: 0;
+}
+.chat-md > :last-child {
+  margin-bottom: 0;
+}
+.chat-md p {
+  @apply my-2;
+}
+.chat-md ul {
+  @apply my-2 list-disc pl-5;
+}
+.chat-md ol {
+  @apply my-2 list-decimal pl-5;
+}
+.chat-md li {
+  @apply my-1;
+}
+.chat-md li > p {
+  @apply my-0;
+}
+.chat-md h1,
+.chat-md h2,
+.chat-md h3,
+.chat-md h4 {
+  @apply mb-1 mt-4 text-sm font-semibold text-slate-900 dark:text-slate-50;
+}
+.chat-md strong {
+  @apply font-semibold text-slate-900 dark:text-slate-50;
+}
+.chat-md code {
+  @apply rounded bg-slate-100 px-1 py-0.5 font-mono text-[12px] dark:bg-slate-800;
+}
+.chat-md pre {
+  @apply my-2 overflow-x-auto rounded-lg bg-slate-100 p-2.5 dark:bg-slate-800;
+}
+.chat-md pre code {
+  @apply bg-transparent p-0;
+}
+.chat-md table {
+  @apply my-2 block overflow-x-auto text-xs;
+}
+.chat-md th,
+.chat-md td {
+  @apply border border-slate-200 px-2 py-1 text-left align-top dark:border-slate-700;
+}
+.chat-md th {
+  @apply bg-slate-50 font-semibold dark:bg-slate-800;
+}
+.chat-md a {
+  @apply text-accent underline;
+}
+.chat-md blockquote {
+  @apply my-2 border-l-2 border-slate-300 pl-3 text-slate-500 dark:border-slate-600 dark:text-slate-400;
+}
