@@ -10,6 +10,11 @@ export function openFindingsPath(entityTypes: string[], limit = 500): string {
   return `/findings?${params.toString()}`;
 }
 
+/** The Findings screen filtered to one agent's open findings. */
+export function agentFindingsPath(agentKey: string): string {
+  return `/findings?${new URLSearchParams({ agent: agentKey, status: "open" }).toString()}`;
+}
+
 export function relativeTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const seconds = Math.round((Date.now() - new Date(iso).getTime()) / 1000);

@@ -506,7 +506,7 @@ All routes are under `/api/v1`. Interactive docs are at `http://localhost:8000/d
 | `POST /agents/{key}/run` | Run an agent now |
 | `GET /agent-runs?agent_key=&limit=`, `GET /agent-runs/{id}` | Run history |
 | `GET /findings?status=&severity=&kind=&entity_type=&agent_id=&limit=` | Findings |
-| `GET /findings/summary` | Open counts by severity and kind (Dashboard tiles) |
+| `GET /findings/summary` | Open counts by severity, entity type and kind (Dashboard tiles), and by severity per agent (`open_by_agent`) |
 | `PATCH /findings/{id}` | Acknowledge, snooze or resolve |
 | `GET/POST /findings/{id}/questions` | Follow-up thread |
 | `GET /pipelines`, `GET /pipelines/{app}/history`, `GET /pipelines/latency-trend` | Live pipeline state and trends |

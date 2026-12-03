@@ -1,24 +1,59 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import FindingsList from "../components/FindingsList";
 import { apiGet } from "../lib/api";
-import type { Finding, FindingKind, FindingStatus, Severity } from "../lib/types";
+import { OPEN_STATUSES } from "../lib/format";
+import type { Agent, Finding } from "../lib/types";
+
+const SELECT =
+  "rounded-lg border border-slate-200 bg-transparent px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
+
+/** Status filter values: one status, "open" (anything not resolved) or "all". */
+const STATUS_OPTIONS: [string, string][] = [
+  ["new", "New"],
+  ["open", "Open (new, acknowledged or snoozed)"],
+  ["ack", "Acknowledged"],
+  ["snoozed", "Snoozed"],
+  ["resolved", "Resolved"],
+  ["all", "All statuses"],
+];
 
 export default function Findings() {
-  const [severity, setSeverity] = useState<Severity | "">("");
-  const [status, setStatus] = useState<FindingStatus | "">("new");
-  const [kind, setKind] = useState<FindingKind | "">("");
+  // Filters live in the URL so a filtered view can be linked to (e.g. from an agent's card).
+  const [search, setSearch] = useSearchParams();
+  const agentKey = search.get("agent") ?? "";
+  const severity = search.get("severity") ?? "";
+  const status = search.get("status") ?? "new";
+  const kind = search.get("kind") ?? "";
+
+  const setFilter = (name: string, value: string, fallback = "") => {
+    const next = new URLSearchParams(search);
+    if (value === fallback) next.delete(name);
+    else next.set(name, value);
+    setSearch(next, { replace: true });
+  };
+
+  const agentsQuery = useQuery({
+    queryKey: ["agents"],
+    queryFn: () => apiGet<Agent[]>("/agents"),
+  });
+  const agent = agentsQuery.data?.find((a) => a.key === agentKey);
+  const unknownAgent = agentKey !== "" && agentsQuery.isSuccess && agent === undefined;
 
   const params = new URLSearchParams();
+  if (agent) params.set("agent_id", agent.id);
   if (severity) params.set("severity", severity);
-  if (status) params.set("status", status);
+  if (status === "open") OPEN_STATUSES.forEach((s) => params.append("status", s));
+  else if (status !== "all") params.set("status", status);
   if (kind) params.set("kind", kind);
-  const queryKey = ["findings", severity, status, kind];
+  const queryKey = ["findings", agent?.id ?? "", severity, status, kind];
 
   const findingsQuery = useQuery({
     queryKey,
     queryFn: () => apiGet<Finding[]>(`/findings?${params.toString()}`),
+    // Wait for the agent's id before querying, or the first page would ignore the agent filter.
+    enabled: agentKey === "" || agent !== undefined,
     refetchInterval: 15_000,
   });
 
@@ -33,19 +68,29 @@ export default function Findings() {
 
       <div className="mb-4 flex flex-wrap gap-2">
         <select
-          value={kind}
-          onChange={(e) => setKind(e.target.value as FindingKind | "")}
-          aria-label="Type"
-          className="rounded-lg border border-slate-200 bg-transparent px-2.5 py-1.5 text-sm dark:border-slate-700"
+          value={agentKey}
+          onChange={(e) => setFilter("agent", e.target.value)}
+          aria-label="Agent"
+          className={SELECT}
         >
+          <option value="">All agents</option>
+          {agentsQuery.data?.map((a) => (
+            <option key={a.key} value={a.key}>
+              {a.name}
+            </option>
+          ))}
+          {unknownAgent && <option value={agentKey}>{agentKey} (unknown)</option>}
+        </select>
+        <select value={kind} onChange={(e) => setFilter("kind", e.target.value)} aria-label="Type" className={SELECT}>
           <option value="">Alerts and insights</option>
           <option value="alert">Alerts</option>
           <option value="insight">Insights</option>
         </select>
         <select
           value={severity}
-          onChange={(e) => setSeverity(e.target.value as Severity | "")}
-          className="rounded-lg border border-slate-200 bg-transparent px-2.5 py-1.5 text-sm dark:border-slate-700"
+          onChange={(e) => setFilter("severity", e.target.value)}
+          aria-label="Severity"
+          className={SELECT}
         >
           <option value="">All severities</option>
           <option value="critical">Critical</option>
@@ -54,20 +99,46 @@ export default function Findings() {
         </select>
         <select
           value={status}
-          onChange={(e) => setStatus(e.target.value as FindingStatus | "")}
-          className="rounded-lg border border-slate-200 bg-transparent px-2.5 py-1.5 text-sm dark:border-slate-700"
+          onChange={(e) => setFilter("status", e.target.value, "new")}
+          aria-label="Status"
+          className={SELECT}
         >
-          <option value="">All statuses</option>
-          <option value="new">New</option>
-          <option value="ack">Acknowledged</option>
-          <option value="snoozed">Snoozed</option>
-          <option value="resolved">Resolved</option>
+          {STATUS_OPTIONS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </select>
+        {search.toString() !== "" && (
+          <button
+            onClick={() => setSearch(new URLSearchParams(), { replace: true })}
+            className="px-1 text-sm text-slate-400 hover:text-accent"
+          >
+            Clear filters
+          </button>
+        )}
       </div>
 
-      {findingsQuery.isLoading && <p className="text-sm text-slate-500">Loading…</p>}
-      {findingsQuery.isError && <p className="text-sm text-crit">Failed to load findings.</p>}
-      {findingsQuery.data && <FindingsList findings={findingsQuery.data} queryKey={queryKey} />}
+      {agent && agent.description && (
+        <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
+          <span className="font-medium text-slate-600 dark:text-slate-300">{agent.name}:</span> {agent.description}
+        </p>
+      )}
+      {unknownAgent && (
+        <p className="mb-3 text-sm text-warn">There's no agent with the key "{agentKey}".</p>
+      )}
+
+      {(findingsQuery.isLoading || (agentKey !== "" && agentsQuery.isLoading)) && (
+        <p className="text-sm text-slate-500">Loading…</p>
+      )}
+      {(findingsQuery.isError || agentsQuery.isError) && <p className="text-sm text-crit">Failed to load findings.</p>}
+      {findingsQuery.data && !unknownAgent && (
+        <FindingsList
+          findings={findingsQuery.data}
+          queryKey={queryKey}
+          emptyText={agent ? `No findings from ${agent.name} match these filters.` : "No findings match these filters."}
+        />
+      )}
     </div>
   );
 }

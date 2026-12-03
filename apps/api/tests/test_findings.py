@@ -93,13 +93,28 @@ async def test_summary_counts_only_open_findings(client: AsyncClient):
     await _seed_finding(severity="warning", entity_type="node", status="ack")
     await _seed_finding(severity="critical", entity_type="application", status="resolved")
 
+    agent_of = {f["severity"] + f["status"]: f["agent_id"] for f in (await client.get("/api/v1/findings")).json()}
+
     resp = await client.get("/api/v1/findings/summary")
     assert resp.status_code == 200
     assert resp.json() == {
         "open_by_severity": {"critical": 1, "warning": 1, "info": 0},
         "open_by_entity_type": {"application": 1, "node": 1},
         "open_by_kind": {"alert": 2, "insight": 0},
+        # Each seeded finding has its own agent; the resolved one's agent is absent.
+        "open_by_agent": {
+            agent_of["criticalnew"]: {"critical": 1, "warning": 0, "info": 0},
+            agent_of["warningack"]: {"critical": 0, "warning": 1, "info": 0},
+        },
     }
+
+
+async def test_filter_by_agent(client: AsyncClient):
+    await _seed_finding(severity="critical")
+    await _seed_finding(severity="info")
+    agent_id = next(f["agent_id"] for f in (await client.get("/api/v1/findings")).json() if f["severity"] == "info")
+    resp = await client.get(f"/api/v1/findings?agent_id={agent_id}")
+    assert [f["severity"] for f in resp.json()] == ["info"]
 
 
 async def test_filter_by_kind(client: AsyncClient):

@@ -2,9 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import ApiStatus from "../components/ApiStatus";
+import OpenCount from "../components/OpenCount";
 import Sparkline from "../components/Sparkline";
 import { apiGet } from "../lib/api";
-import { formatNumber, INSIGHT_BADGE, openFindingsPath, relativeTime, SEVERITY_BADGE } from "../lib/format";
+import {
+  agentFindingsPath,
+  formatNumber,
+  INSIGHT_BADGE,
+  openFindingsPath,
+  relativeTime,
+  SEVERITY_BADGE,
+} from "../lib/format";
 import type {
   Agent,
   AgentRun,
@@ -205,7 +213,14 @@ export default function Dashboard() {
               return (
                 <li key={agent.id} className="flex items-center gap-2 text-sm">
                   <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
-                  <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+                  <Link
+                    to={agentFindingsPath(agent.key)}
+                    title={`Show ${agent.name}'s open findings`}
+                    className="min-w-0 flex-1 truncate hover:text-accent"
+                  >
+                    {agent.name}
+                  </Link>
+                  <OpenCount counts={summaryQuery.data?.open_by_agent[agent.id]} />
                   <span className="shrink-0 text-xs text-slate-400" title={run?.error ?? undefined}>
                     {state === "success" || state === "error" ? `${state} · ${relativeTime(run?.finished_at ?? run?.started_at)}` : state}
                   </span>

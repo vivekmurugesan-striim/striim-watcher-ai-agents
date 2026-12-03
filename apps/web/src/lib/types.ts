@@ -146,6 +146,8 @@ export interface FindingsSummary {
   open_by_severity: Record<Severity, number>;
   open_by_entity_type: Record<string, number>;
   open_by_kind: Record<FindingKind, number>;
+  /** Agent id → open findings by severity; agents with none are absent. */
+  open_by_agent: Record<string, Record<Severity, number>>;
 }
 
 /** One warehouse query an agent or follow-up answer ran, kept as evidence. */
