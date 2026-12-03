@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import Coroutine
+from typing import Any
 
 from celery import Celery
 from celery.signals import worker_ready
@@ -44,6 +46,23 @@ celery_app.conf.update(
 )
 
 
+def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
+    """Runs a task body in a fresh event loop, then empties the app DB
+    connection pool before that loop closes. asyncpg connections are bound to
+    the loop that opened them, so a pooled one handed to the *next* task's
+    loop (or inherited by a forked pool worker) fails with "attached to a
+    different loop"."""
+    from appdb import engine
+
+    async def with_pool_cleanup() -> T:
+        try:
+            return await coro
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(with_pool_cleanup())
+
+
 @celery_app.task(name="orchestrator.ping")
 def ping() -> str:
     return "pong"
@@ -56,4 +75,4 @@ def _sync_agents_on_worker_ready(**_kwargs: object) -> None:
     # table before `dispatch_due_agents` or `run_agent` ever reads from it.
     from orchestrator.registry_sync import sync_agents_from_registry
 
-    asyncio.run(sync_agents_from_registry())
+    run_async(sync_agents_from_registry())

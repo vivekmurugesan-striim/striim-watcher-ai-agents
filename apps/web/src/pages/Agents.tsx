@@ -17,9 +17,9 @@ export default function Agents() {
         <h1 className="text-xl font-semibold">Agents</h1>
       </div>
       <p className="mb-4 max-w-xl text-sm text-slate-500 dark:text-slate-400">
-        One row per agent registered in code, kept in sync automatically. Toggling, rescheduling,
-        and "Run now" all work today — the table is just empty until Phase 3 ships the first real
-        agent.
+        One row per agent registered in code, kept in sync automatically. Toggle, reschedule, or
+        trigger a run on demand; each agent reads the default data source and calls the default AI
+        provider unless it's been given its own.
       </p>
 
       {agentsQuery.isLoading && <p className="text-sm text-slate-500">Loading…</p>}

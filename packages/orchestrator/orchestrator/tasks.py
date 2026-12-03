@@ -5,7 +5,6 @@ actually runs.
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 
 from appdb import async_session_maker
@@ -13,6 +12,7 @@ from appdb.models import AgentRun
 from appdb.models.agent import Agent
 from appdb.models.ai_provider import AIProvider
 from appdb.models.data_source import DataSource
+from appdb.models.finding import OPEN_FINDING_STATUSES
 from appdb.models.finding import Finding as FindingRow
 from appdb.security import decrypt_secret
 from connectors.builtin import register_builtin_adapters
@@ -21,11 +21,12 @@ from connectors.types import DataSourceKind
 from modelrouter.router import ModelRouter
 from modelrouter.types import ProviderConfig, ProviderKind
 from sqlalchemy import select
-from sw_agents.base import AgentContext
+from sqlalchemy.ext.asyncio import AsyncSession
+from sw_agents.base import AgentContext, Finding
 from sw_agents.builtin import register_builtin_agents
 from sw_agents.registry import get_agent
 
-from orchestrator.celery_app import celery_app
+from orchestrator.celery_app import celery_app, run_async
 
 register_builtin_adapters()
 register_builtin_agents()
@@ -33,7 +34,7 @@ register_builtin_agents()
 
 @celery_app.task(name="orchestrator.run_agent")
 def run_agent(agent_run_id: str) -> None:
-    asyncio.run(_run_agent_async(agent_run_id))
+    run_async(_run_agent_async(agent_run_id))
 
 
 async def _run_agent_async(agent_run_id: str) -> None:
@@ -99,20 +100,66 @@ async def _run_agent_async(agent_run_id: str) -> None:
         except Exception as exc:  # noqa: BLE001 - recorded on the run, not swallowed
             return await fail(f"{type(exc).__name__}: {exc}")
 
-        for finding in findings:
-            session.add(
-                FindingRow(
-                    agent_run_id=run.id,
-                    severity=finding.severity.value,
-                    entity_type=finding.entity_type,
-                    entity_name=finding.entity_name,
-                    title=finding.title,
-                    summary=finding.summary,
-                    recommended_action=finding.recommended_action,
-                    evidence=finding.evidence,
-                )
-            )
+        await _persist_findings(session, agent_config.id, run.id, findings)
 
         run.status = "success"
         run.finished_at = datetime.now(UTC)
         await session.commit()
+
+
+async def _persist_findings(
+    session: AsyncSession, agent_id: str, run_id: str, findings: list[Finding]
+) -> None:
+    """Updates this agent's matching open finding instead of inserting a
+    duplicate each run, and resolves open findings this run didn't produce.
+    Resolving on absence is only sound because a successful run evaluated
+    every applicable check (see ``sw_agents.deterministic.run_checks``)."""
+    now = datetime.now(UTC)
+    open_rows = (
+        await session.execute(
+            select(FindingRow)
+            .where(FindingRow.agent_id == agent_id, FindingRow.status.in_(OPEN_FINDING_STATUSES))
+            .order_by(FindingRow.last_seen_at.desc(), FindingRow.created_at.desc())
+        )
+    ).scalars()
+    open_by_key: dict[tuple[str, str, str], FindingRow] = {}
+    for row in open_rows:
+        key = (row.entity_type, row.entity_name, row.title)
+        if key in open_by_key:
+            # Duplicates written before findings were de-duplicated: keep the newest.
+            row.status = "resolved"
+        else:
+            open_by_key[key] = row
+
+    seen: set[tuple[str, str, str]] = set()
+    for finding in findings:
+        key = (finding.entity_type, finding.entity_name, finding.title)
+        existing = open_by_key.get(key)
+        if existing is None:
+            row = FindingRow(
+                agent_id=agent_id,
+                agent_run_id=run_id,
+                severity=finding.severity.value,
+                entity_type=finding.entity_type,
+                entity_name=finding.entity_name,
+                title=finding.title,
+                summary=finding.summary,
+                recommended_action=finding.recommended_action,
+                evidence=finding.evidence,
+                last_seen_at=now,
+            )
+            session.add(row)
+            open_by_key[key] = row
+        else:
+            existing.severity = finding.severity.value
+            existing.summary = finding.summary
+            existing.recommended_action = finding.recommended_action
+            existing.evidence = finding.evidence
+            existing.last_seen_at = now
+            if key not in seen:
+                existing.occurrence_count += 1
+        seen.add(key)
+
+    for key, row in open_by_key.items():
+        if key not in seen:
+            row.status = "resolved"

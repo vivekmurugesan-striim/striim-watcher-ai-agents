@@ -1,13 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiPatch } from "../lib/api";
+import { relativeTime, SEVERITY_BADGE } from "../lib/format";
 import type { Finding, FindingStatus } from "../lib/types";
-
-const SEVERITY_CLASSES: Record<Finding["severity"], string> = {
-  critical: "bg-crit/10 text-crit",
-  warning: "bg-warn/10 text-warn",
-  info: "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300",
-};
 
 const STATUS_LABELS: Record<FindingStatus, string> = {
   new: "New",
@@ -16,7 +11,15 @@ const STATUS_LABELS: Record<FindingStatus, string> = {
   resolved: "Resolved",
 };
 
-export default function FindingsList({ findings, queryKey }: { findings: Finding[]; queryKey: unknown[] }) {
+export default function FindingsList({
+  findings,
+  queryKey,
+  emptyText = "No findings yet.",
+}: {
+  findings: Finding[];
+  queryKey: unknown[];
+  emptyText?: string;
+}) {
   const queryClient = useQueryClient();
   const updateMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: FindingStatus }) =>
@@ -25,7 +28,7 @@ export default function FindingsList({ findings, queryKey }: { findings: Finding
   });
 
   if (findings.length === 0) {
-    return <p className="text-sm text-slate-500 dark:text-slate-400">No findings yet.</p>;
+    return <p className="text-sm text-slate-500 dark:text-slate-400">{emptyText}</p>;
   }
 
   return (
@@ -39,7 +42,7 @@ export default function FindingsList({ findings, queryKey }: { findings: Finding
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${SEVERITY_CLASSES[finding.severity]}`}
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${SEVERITY_BADGE[finding.severity]}`}
                 >
                   {finding.severity}
                 </span>
@@ -57,6 +60,10 @@ export default function FindingsList({ findings, queryKey }: { findings: Finding
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1.5">
               <span className="text-xs text-slate-400">{STATUS_LABELS[finding.status]}</span>
+              <span className="text-[11px] text-slate-400" title={`First seen ${finding.created_at}`}>
+                {finding.occurrence_count > 1 ? `Seen ${finding.occurrence_count}× · ` : ""}
+                last {relativeTime(finding.last_seen_at)}
+              </span>
               <div className="flex gap-1">
                 {finding.status !== "ack" && (
                   <button

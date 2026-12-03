@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from typing import ClassVar
 
 import pytest
 from appdb import Base, async_session_maker, engine
@@ -44,8 +45,27 @@ class FailingAgent(BaseAgent):
         raise RuntimeError("deliberate failure for test coverage")
 
 
+class ScriptedAgent(BaseAgent):
+    """Returns whatever a test put in ``SCRIPT`` — for exercising how findings
+    are persisted across runs without depending on warehouse contents."""
+
+    key = "test-scripted-agent"
+    name = "Test Scripted Agent"
+    category = "test"
+    default_schedule_cron = "*/5 * * * *"
+
+    SCRIPT: ClassVar[list[Finding]] = []
+    FAIL: ClassVar[bool] = False
+
+    async def run(self, ctx: AgentContext) -> list[Finding]:
+        if ScriptedAgent.FAIL:
+            raise RuntimeError("scripted failure")
+        return list(ScriptedAgent.SCRIPT)
+
+
 register(ProbeAgent)
 register(FailingAgent)
+register(ScriptedAgent)
 
 
 @pytest.fixture(scope="session")

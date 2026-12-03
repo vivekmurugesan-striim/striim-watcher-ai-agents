@@ -10,6 +10,10 @@ from sw_agents.registry import register
 
 
 def register_builtin_agents() -> None:
+    from sw_agents.builtin.connector_usage import ConnectorUsageAgent
+    from sw_agents.builtin.replication_pipeline import ReplicationPipelineAgent
     from sw_agents.builtin.resource_health import ResourceHealthAgent
 
     register(ResourceHealthAgent)
+    register(ReplicationPipelineAgent)
+    register(ConnectorUsageAgent)

@@ -12,7 +12,6 @@ dispatch tick — no redeploy, no Beat restart.
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 
 from appdb import async_session_maker
@@ -22,12 +21,12 @@ from croniter import croniter
 from sqlalchemy import select
 from sw_agents.registry import list_agents
 
-from orchestrator.celery_app import celery_app
+from orchestrator.celery_app import celery_app, run_async
 
 
 @celery_app.task(name="orchestrator.dispatch_due_agents")
 def dispatch_due_agents() -> int:
-    return asyncio.run(_dispatch_due_agents_async())
+    return run_async(_dispatch_due_agents_async())
 
 
 async def _dispatch_due_agents_async() -> int:

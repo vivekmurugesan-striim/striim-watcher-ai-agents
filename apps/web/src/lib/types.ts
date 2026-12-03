@@ -110,6 +110,7 @@ export type FindingStatus = "new" | "ack" | "snoozed" | "resolved";
 
 export interface Finding {
   id: string;
+  agent_id: string;
   agent_run_id: string;
   severity: Severity;
   entity_type: string;
@@ -119,6 +120,87 @@ export interface Finding {
   recommended_action: string | null;
   evidence: Record<string, unknown>;
   status: FindingStatus;
+  occurrence_count: number;
+  last_seen_at: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface FindingsSummary {
+  open_by_severity: Record<Severity, number>;
+  open_by_entity_type: Record<string, number>;
+}
+
+export interface PipelinePath {
+  source_name: string | null;
+  source_type: string | null;
+  target_app: string | null;
+  target_name: string | null;
+  target_type: string | null;
+  avg_lee_minutes: number | null;
+}
+
+export interface PipelineApp {
+  app_name: string;
+  status: string | null;
+  is_backpressured: boolean | null;
+  total_input: number | null;
+  total_output: number | null;
+  deployment_on: string | null;
+  latest_activity: string | null;
+  paths: PipelinePath[];
+}
+
+export interface PipelinesResponse {
+  as_of: string | null;
+  unavailable_tables: string[];
+  applications: PipelineApp[];
+}
+
+export interface ThroughputPoint {
+  batchdate: string;
+  status: string | null;
+  is_backpressured: boolean | null;
+  total_input: number | null;
+  total_output: number | null;
+}
+
+export interface LatencySeries {
+  source_name: string | null;
+  target_name: string | null;
+  points: { batchdate: string; avg_lee_minutes: number | null }[];
+}
+
+export interface PipelineHistory {
+  app_name: string;
+  hours: number;
+  throughput: ThroughputPoint[];
+  latency: LatencySeries[];
+}
+
+export interface ConnectorTypeUsage {
+  connector_type: string;
+  role: "source" | "target";
+  component_count: number;
+  app_count: number;
+}
+
+export interface ConnectorComponent {
+  app_name: string;
+  component_name: string;
+  role: "source" | "target";
+  connector_type: string | null;
+  event_rate: number | null;
+  cpu_rate: number | null;
+  read_lag_minutes: number | null;
+  source_freshness_minutes: number | null;
+  discarded_events: number | null;
+}
+
+export interface ConnectorUsageResponse {
+  as_of: string | null;
+  hours: number;
+  unavailable_tables: string[];
+  types: ConnectorTypeUsage[];
+  components: ConnectorComponent[];
 }
