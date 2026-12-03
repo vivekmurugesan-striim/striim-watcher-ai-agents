@@ -12,7 +12,13 @@ export class ApiError extends Error {
 async function unwrap<T>(response: Response, path: string): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    const detail = body && typeof body === "object" && "detail" in body ? String(body.detail) : null;
+    const raw: unknown = body && typeof body === "object" && "detail" in body ? body.detail : null;
+    // FastAPI validation errors (422) carry a list of {msg, ...} objects.
+    const detail = Array.isArray(raw)
+      ? raw.map((d) => String(d?.msg ?? d).replace(/^Value error, /, "")).join("; ")
+      : raw !== null
+        ? String(raw)
+        : null;
     throw new ApiError(response.status, detail ?? `${path} returned ${response.status}`);
   }
   if (response.status === 204) {

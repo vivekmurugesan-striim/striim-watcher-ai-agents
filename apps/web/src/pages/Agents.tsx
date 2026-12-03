@@ -2,8 +2,29 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { apiGet, apiPatch, apiPost } from "../lib/api";
-import { describeCron } from "../lib/format";
+import {
+  DAY_NAMES,
+  HOUR_STEPS,
+  MINUTE_STEPS,
+  WEEK_ORDER,
+  defaultFor,
+  describeCron,
+  describeSchedule,
+  localTimeHint,
+  parseCron,
+  timeUntil,
+  toCron,
+  type Schedule,
+  type ScheduleKind,
+} from "../lib/schedule";
 import type { Agent, AgentRun, AgentUpdate } from "../lib/types";
+
+function nextRunText(agent: Agent): string {
+  if (!agent.is_registered) return "Not registered";
+  if (!agent.enabled) return "Paused";
+  if (!agent.next_run_at) return "";
+  return `Next run ${timeUntil(agent.next_run_at)}`;
+}
 
 export default function Agents() {
   const agentsQuery = useQuery({
@@ -19,8 +40,9 @@ export default function Agents() {
       </div>
       <p className="mb-4 max-w-xl text-sm text-slate-500 dark:text-slate-400">
         One row per agent registered in code, kept in sync automatically. Click an agent's name to
-        see what it does. Toggle, reschedule, or trigger a run on demand; each agent reads the
-        default data source and calls the default AI provider unless it's been given its own.
+        see what it does, or its schedule to change when it runs. Pause, reschedule, or trigger a
+        run on demand; each agent reads the default data source and calls the default AI provider
+        unless it's been given its own.
       </p>
 
       {agentsQuery.isLoading && <p className="text-sm text-slate-500">Loading…</p>}
@@ -44,12 +66,17 @@ export default function Agents() {
 
 function AgentCard({ agent }: { agent: Agent }) {
   const queryClient = useQueryClient();
-  const [schedule, setSchedule] = useState(agent.schedule_cron);
+  const [editingSchedule, setEditingSchedule] = useState(false);
   const [showRuns, setShowRuns] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
 
   const updateMutation = useMutation({
     mutationFn: (payload: AgentUpdate) => apiPatch<Agent>(`/agents/${agent.key}`, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["agents"] }),
+  });
+
+  const scheduleMutation = useMutation({
+    mutationFn: (cron: string) => apiPatch<Agent>(`/agents/${agent.key}`, { schedule_cron: cron }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["agents"] }),
   });
 
@@ -67,9 +94,10 @@ function AgentCard({ agent }: { agent: Agent }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center gap-3">
-        <label className="flex items-center gap-2">
+        <label className="flex items-center gap-2" title={agent.enabled ? "Enabled: click to pause" : "Paused: click to enable"}>
           <input
             type="checkbox"
+            aria-label={`Enable ${agent.name}`}
             checked={agent.enabled}
             onChange={(e) => updateMutation.mutate({ enabled: e.target.checked })}
           />
@@ -98,12 +126,23 @@ function AgentCard({ agent }: { agent: Agent }) {
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{agent.description}</p>
           )}
         </div>
-        <input
-          value={schedule}
-          onChange={(e) => setSchedule(e.target.value)}
-          onBlur={() => schedule !== agent.schedule_cron && updateMutation.mutate({ schedule_cron: schedule })}
-          className="w-36 rounded-lg border border-slate-200 bg-transparent px-2 py-1 font-mono text-xs dark:border-slate-700"
-        />
+        <button
+          onClick={() => setEditingSchedule((v) => !v)}
+          aria-expanded={editingSchedule}
+          title="Change when this agent runs"
+          className="group w-56 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-left hover:border-accent dark:border-slate-700"
+        >
+          <span className="flex items-start justify-between gap-2">
+            <span className="text-xs font-medium">{describeCron(agent.schedule_cron)}</span>
+            <span className="text-[11px] text-slate-400 group-hover:text-accent">Edit</span>
+          </span>
+          <span
+            className="block text-[11px] text-slate-400"
+            title={agent.next_run_at ? new Date(agent.next_run_at).toLocaleString() : undefined}
+          >
+            {nextRunText(agent)}
+          </span>
+        </button>
         <button
           onClick={() => runMutation.mutate()}
           disabled={!agent.is_registered || runMutation.isPending}
@@ -124,6 +163,22 @@ function AgentCard({ agent }: { agent: Agent }) {
           {showRuns ? "Hide runs" : "Runs"}
         </button>
       </div>
+
+      {editingSchedule && (
+        <ScheduleEditor
+          // Remount when the saved schedule changes, so the draft starts from it.
+          key={agent.schedule_cron}
+          agent={agent}
+          saving={scheduleMutation.isPending}
+          error={scheduleMutation.error?.message ?? null}
+          onCancel={() => {
+            scheduleMutation.reset();
+            setEditingSchedule(false);
+          }}
+          onEdit={() => scheduleMutation.error && scheduleMutation.reset()}
+          onSave={(cron) => scheduleMutation.mutate(cron, { onSuccess: () => setEditingSchedule(false) })}
+        />
+      )}
 
       {showDetails && <AgentDetails agent={agent} />}
 
@@ -208,8 +263,15 @@ function AgentDetails({ agent }: { agent: Agent }) {
           <p className="text-slate-600 dark:text-slate-300">
             {describeCron(agent.schedule_cron)}
             {agent.trigger_on_new_findings && ", and when other agents open new alerts"}
-            {!agent.enabled && " (currently disabled)"}
+            {!agent.enabled && " (currently paused)"}
           </p>
+          {agent.next_run_at && (
+            <p className="text-xs text-slate-400">
+              Next run{" "}
+              {new Date(agent.next_run_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}{" "}
+              your time ({timeUntil(agent.next_run_at)})
+            </p>
+          )}
         </div>
         <div>
           <DetailHeading>Reads</DetailHeading>
@@ -252,6 +314,253 @@ function AgentDetails({ agent }: { agent: Agent }) {
             </dl>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+const KIND_LABELS: Record<ScheduleKind, string> = {
+  minutes: "Every few minutes",
+  hours: "Every few hours",
+  daily: "Once a day",
+  weekly: "On chosen days of the week",
+  custom: "Custom (cron expression)",
+};
+
+const FIELD = "rounded-md border border-slate-200 bg-transparent px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900";
+
+/** Options for a numeric select, including the current value if it isn't a preset. */
+function withCurrent(options: number[], current: number): number[] {
+  return options.includes(current) ? options : [...options, current].sort((a, b) => a - b);
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function TimeField({
+  hour,
+  minute,
+  onChange,
+}: {
+  hour: number;
+  minute: number;
+  onChange: (hour: number, minute: number) => void;
+}) {
+  const hint = localTimeHint(hour, minute);
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      at
+      <input
+        type="time"
+        aria-label="Time of day (UTC)"
+        value={`${pad(hour)}:${pad(minute)}`}
+        onChange={(e) => {
+          const [h, m] = e.target.value.split(":").map(Number);
+          if (Number.isInteger(h) && Number.isInteger(m)) onChange(h, m);
+        }}
+        className={FIELD}
+      />
+      UTC
+      {hint && <span className="text-slate-400">({hint})</span>}
+    </span>
+  );
+}
+
+function ScheduleEditor({
+  agent,
+  saving,
+  error,
+  onSave,
+  onCancel,
+  onEdit,
+}: {
+  agent: Agent;
+  saving: boolean;
+  error: string | null;
+  onSave: (cron: string) => void;
+  onCancel: () => void;
+  /** Called on every change, so a previous save error doesn't linger. */
+  onEdit: () => void;
+}) {
+  const [draft, setDraft] = useState<Schedule>(() => parseCron(agent.schedule_cron));
+  const edit = (next: Schedule) => {
+    onEdit();
+    setDraft(next);
+  };
+  const cron = toCron(draft);
+  const unchanged = cron === toCron(parseCron(agent.schedule_cron));
+  const invalid =
+    (draft.kind === "weekly" && draft.days.length === 0) || (draft.kind === "custom" && cron === "");
+  // A custom expression that matches a preset is described like one.
+  const preview = describeSchedule(parseCron(cron));
+
+  return (
+    <div className="mt-3 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="w-12 font-medium text-slate-500">Run</span>
+          <select
+            aria-label="How often"
+            value={draft.kind}
+            onChange={(e) => edit(defaultFor(e.target.value as ScheduleKind, draft))}
+            className={FIELD}
+          >
+            {(Object.keys(KIND_LABELS) as ScheduleKind[]).map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pl-14">
+          {draft.kind === "minutes" && (
+            <>
+              every
+              <select
+                aria-label="Minutes between runs"
+                value={draft.every}
+                onChange={(e) => edit({ ...draft, every: Number(e.target.value) })}
+                className={FIELD}
+              >
+                {withCurrent(MINUTE_STEPS, draft.every).map((n) => (
+                  <option key={n} value={n}>
+                    {n === 1 ? "1 minute" : `${n} minutes`}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+
+          {draft.kind === "hours" && (
+            <>
+              every
+              <select
+                aria-label="Hours between runs"
+                value={draft.every}
+                onChange={(e) => edit({ ...draft, every: Number(e.target.value) })}
+                className={FIELD}
+              >
+                {withCurrent(HOUR_STEPS, draft.every).map((n) => (
+                  <option key={n} value={n}>
+                    {n === 1 ? "hour" : `${n} hours`}
+                  </option>
+                ))}
+              </select>
+              at
+              <select
+                aria-label="Minutes past the hour"
+                value={draft.minute}
+                onChange={(e) => edit({ ...draft, minute: Number(e.target.value) })}
+                className={FIELD}
+              >
+                {withCurrent([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55], draft.minute).map((n) => (
+                  <option key={n} value={n}>
+                    :{pad(n)}
+                  </option>
+                ))}
+              </select>
+              past the hour (UTC)
+            </>
+          )}
+
+          {draft.kind === "daily" && (
+            <TimeField
+              hour={draft.hour}
+              minute={draft.minute}
+              onChange={(hour, minute) => edit({ ...draft, hour, minute })}
+            />
+          )}
+
+          {draft.kind === "weekly" && (
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Days of the week">
+                {WEEK_ORDER.map((d) => {
+                  const on = draft.days.includes(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        edit({
+                          ...draft,
+                          days: on ? draft.days.filter((x) => x !== d) : [...draft.days, d].sort((a, b) => a - b),
+                        })
+                      }
+                      className={
+                        "w-11 rounded-md border px-1 py-1 " +
+                        (on
+                          ? "border-accent bg-accent/10 font-medium text-accent"
+                          : "border-slate-200 text-slate-500 dark:border-slate-700")
+                      }
+                    >
+                      {DAY_NAMES[d].slice(0, 3)}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => edit({ ...draft, days: [1, 2, 3, 4, 5] })}
+                  className="ml-2 text-slate-400 underline-offset-2 hover:text-accent hover:underline"
+                >
+                  Weekdays
+                </button>
+              </div>
+              <TimeField
+                hour={draft.hour}
+                minute={draft.minute}
+                onChange={(hour, minute) => edit({ ...draft, hour, minute })}
+              />
+            </div>
+          )}
+
+          {draft.kind === "custom" && (
+            <div className="flex flex-col gap-1">
+              <input
+                aria-label="Cron expression"
+                value={draft.cron}
+                onChange={(e) => edit({ kind: "custom", cron: e.target.value })}
+                placeholder="*/5 * * * *"
+                spellCheck={false}
+                className={FIELD + " w-48 font-mono"}
+              />
+              <span className="text-slate-400">
+                Five fields: minute, hour, day of month, month, day of week — evaluated in UTC.
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pl-14">
+          <span className="text-slate-500">
+            {invalid ? (
+              draft.kind === "weekly" ? (
+                "Pick at least one day."
+              ) : (
+                "Enter a cron expression."
+              )
+            ) : (
+              <>
+                Will run: <span className="font-medium text-slate-700 dark:text-slate-200">{preview}</span>
+              </>
+            )}
+          </span>
+        </div>
+        {error && <p className="pl-14 text-crit">{error}</p>}
+
+        <div className="flex gap-2 pl-14">
+          <button
+            onClick={() => onSave(cron)}
+            disabled={saving || unchanged || invalid}
+            className="rounded-md bg-accent px-3 py-1 font-medium text-white disabled:opacity-40"
+          >
+            {saving ? "Saving…" : "Save schedule"}
+          </button>
+          <button onClick={onCancel} className="rounded-md border border-slate-200 px-3 py-1 dark:border-slate-700">
+            Cancel
+          </button>
+          {!agent.enabled && <span className="self-center text-slate-400">The agent is paused; it won't run until enabled.</span>}
+        </div>
       </div>
     </div>
   );

@@ -45,6 +45,8 @@ class AgentRead(BaseModel):
     parameters: list[AgentParameter] = []
     #: Also runs, outside its schedule, when other agents open new alerts.
     trigger_on_new_findings: bool = False
+    #: When the schedule next fires (UTC); None if disabled or not registered.
+    next_run_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 

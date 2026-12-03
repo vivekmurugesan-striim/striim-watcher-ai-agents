@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from appdb import get_db
 from appdb.models import Agent, AgentRun, AIProvider, DataSource
+from croniter import croniter
 from fastapi import APIRouter, Depends, HTTPException
 from orchestrator.tasks import run_agent as run_agent_task
 from sqlalchemy import select
@@ -36,7 +38,16 @@ def _docs(key: str) -> dict[str, Any]:
     }
 
 
+def _next_run_at(agent: Agent, is_registered: bool) -> datetime | None:
+    """The schedule's next fire time (the scheduler evaluates cron in UTC);
+    None when the agent won't run on its own."""
+    if not (agent.enabled and is_registered and croniter.is_valid(agent.schedule_cron)):
+        return None
+    return croniter(agent.schedule_cron, datetime.now(UTC)).get_next(datetime)
+
+
 def _to_read(agent: Agent, registered_keys: set[str]) -> AgentRead:
+    is_registered = agent.key in registered_keys
     return AgentRead(
         **_docs(agent.key),
         id=agent.id,
@@ -50,7 +61,8 @@ def _to_read(agent: Agent, registered_keys: set[str]) -> AgentRead:
         model=agent.model,
         budget_usd=agent.budget_usd,
         params=agent.params,
-        is_registered=agent.key in registered_keys,
+        is_registered=is_registered,
+        next_run_at=_next_run_at(agent, is_registered),
         created_at=agent.created_at,
         updated_at=agent.updated_at,
     )
