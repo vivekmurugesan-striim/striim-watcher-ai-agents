@@ -17,36 +17,13 @@ each deployment's actual core count rather than trusted as a universal cutoff.
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime, timedelta
 from statistics import mean
 from typing import Any
 
 from sw_agents.base import AgentContext, BaseAgent, Finding, Severity
-from sw_agents.deterministic import Detection, summarize_detections
-
-_MEMORY_PATTERN = re.compile(r"([\d.]+)\s*([a-zA-Z]+)")
-_MEMORY_UNITS = {"b": 1, "kb": 1024, "mb": 1024**2, "gb": 1024**3, "tb": 1024**4}
-
-
-def _parse_memory_bytes(raw: str | None) -> float | None:
-    """Parses a freemem value like ``"2.1 GB"`` into bytes. Returns ``None``
-    for anything that doesn't match a recognized unit — StriimWatcher
-    documents this field only as "free memory (raw string with units)", so a
-    value in a format we don't recognize is dropped rather than guessed at."""
-    if not raw:
-        return None
-    match = _MEMORY_PATTERN.match(raw.strip())
-    if not match:
-        return None
-    value, unit = match.groups()
-    multiplier = _MEMORY_UNITS.get(unit.lower())
-    if multiplier is None:
-        return None
-    try:
-        return float(value) * multiplier
-    except ValueError:
-        return None
+from sw_agents.deterministic import Check, Detection, run_checks, summarize_detections
+from sw_agents.parsing import parse_bytes, to_float
 
 
 def _format_bytes(num_bytes: float) -> str:
@@ -64,6 +41,10 @@ class ResourceHealthAgent(BaseAgent):
     default_schedule_cron = "*/15 * * * *"
 
     async def run(self, ctx: AgentContext) -> list[Finding]:
+        checks = [Check("node-health", ("striim_mon_node_cluster",), lambda: self._node_health(ctx))]
+        return await summarize_detections(ctx.model_router, await run_checks(ctx.data_source, checks))
+
+    async def _node_health(self, ctx: AgentContext) -> list[Detection]:
         params = ctx.params
         lookback_minutes = params.get("lookback_minutes", 120)
         cpu_warning_pct = params.get("cpu_warning_pct", 600.0)
@@ -81,7 +62,8 @@ class ResourceHealthAgent(BaseAgent):
 
         by_node: dict[str, list[dict[str, Any]]] = {}
         for row in result.rows:
-            by_node.setdefault(row["nodename"], []).append(row)
+            if row.get("nodename") is not None:
+                by_node.setdefault(row["nodename"], []).append(row)
 
         detections: list[Detection] = []
         versions_seen: dict[str, set[str]] = {}
@@ -102,7 +84,7 @@ class ResourceHealthAgent(BaseAgent):
         if len(versions_seen) > 1:
             detections.append(self._version_skew_detection(versions_seen))
 
-        return await summarize_detections(ctx.model_router, detections)
+        return detections
 
     @staticmethod
     def _cpu_detections(
@@ -112,7 +94,7 @@ class ResourceHealthAgent(BaseAgent):
         warning_pct: float,
         critical_pct: float,
     ) -> list[Detection]:
-        cpu_values = [r["cpurate"] for r in rows if r.get("cpurate") is not None]
+        cpu_values = [v for v in (to_float(r.get("cpurate")) for r in rows) if v is not None]
         if not cpu_values:
             return []
         avg_cpu = mean(cpu_values)
@@ -149,7 +131,7 @@ class ResourceHealthAgent(BaseAgent):
         warning_bytes: float,
         critical_bytes: float,
     ) -> list[Detection]:
-        raw_series = [_parse_memory_bytes(r.get("freemem")) for r in rows]
+        raw_series = [parse_bytes(r.get("freemem")) for r in rows]
         series: list[float] = [v for v in raw_series if v is not None]
         if not series:
             return []
