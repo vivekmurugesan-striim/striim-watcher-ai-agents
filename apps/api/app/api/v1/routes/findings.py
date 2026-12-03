@@ -74,6 +74,11 @@ async def findings_summary(db: AsyncSession = Depends(get_db)) -> FindingsSummar
     )
 
 
+@router.get("/{finding_id}", response_model=FindingRead)
+async def get_finding(finding_id: str, db: AsyncSession = Depends(get_db)) -> Finding:
+    return await _finding_or_404(db, finding_id)
+
+
 @router.patch("/{finding_id}", response_model=FindingRead)
 async def update_finding(
     finding_id: str, payload: FindingUpdate, db: AsyncSession = Depends(get_db)

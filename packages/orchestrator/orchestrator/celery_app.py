@@ -38,7 +38,7 @@ celery_app = Celery(
     "striim_watcher_agents",
     broker=REDIS_URL,
     backend=REDIS_URL,
-    include=["orchestrator.tasks", "orchestrator.scheduler"],
+    include=["orchestrator.tasks", "orchestrator.chat_tasks", "orchestrator.scheduler"],
 )
 
 celery_app.conf.update(

@@ -3,8 +3,9 @@
 StriimWatcher Agent Platform watches a Striim deployment through the monitoring data
 [StriimWatcher](https://github.com/daniel-striim/StriimWatcher) writes to BigQuery or PostgreSQL.
 A set of agents reads that data on a schedule and raises **findings**, which are problems or
-patterns explained in plain English. You review, acknowledge and resolve findings, and you can ask
-follow-up questions about any of them.
+patterns explained in plain English. You review, acknowledge and resolve findings, ask
+follow-up questions about any of them, and chat with an assistant about your findings, agents and
+deployment.
 
 This guide walks through each screen. For how it works underneath, see
 [Architecture](Architecture.md).
@@ -17,6 +18,7 @@ This guide walks through each screen. For how it works underneath, see
 - [Resources](#resources)
 - [Connectors](#connectors)
 - [Findings](#findings)
+- [Chat](#chat)
 - [Settings → Data sources](#settings--data-sources)
 - [Settings → AI providers](#settings--ai-providers)
 - [Common tasks](#common-tasks)
@@ -50,7 +52,7 @@ StriimWatcher's latest poll (usually every 15 minutes), not the live Striim clus
 
 ## Finding your way around
 
-The sidebar on the left has seven screens:
+The sidebar on the left has eight screens:
 
 | Screen | What it is for |
 |---|---|
@@ -60,6 +62,7 @@ The sidebar on the left has seven screens:
 | **Resources** | Each Striim node's CPU and memory, cluster memory and disk |
 | **Connectors** | Every source and target component, with adapter types and performance |
 | **Findings** | Everything the agents have raised: filter, act on, inspect evidence, ask questions |
+| **Chat** | Ask questions in plain English about findings, agents, pipelines, nodes and connectors |
 | **Settings** | Data sources (the warehouse) and AI providers (the models) |
 
 The badge at the top right of the Dashboard shows whether the browser can reach the API.
@@ -313,6 +316,67 @@ times a day?"*.
 Answers come from a language model. Check them against the supporting queries before acting on
 them.
 
+To ask about a finding alongside everything else (other findings, the agents, the pipelines),
+click **Discuss in Chat** instead. See [Chat](#chat).
+
+## Chat
+
+![Chat](images/chat.png)
+
+Ask questions in plain English and get answers based on your current data. Use it for:
+
+- **Summaries**: *"Summarize all the open findings"* or *"What changed today?"*
+- **Specific questions**: *"Why is admin.MySQL_CDC_Snowflake crashing?"* or *"Which agents
+  failed recently, and why?"*
+- **Remedies and recommendations**: *"What should I fix first, and how?"* or *"How do I fix
+  the Oracle CDC lag?"* Answers give prioritized steps, say which finding each step addresses,
+  and say how to confirm the fix worked.
+
+### Choosing what a question is about
+
+**Ask about** under the question box sets which data goes to the model with your question. Tick
+one or more topics:
+
+![Choosing topics](images/chat-topics.png)
+
+| Topic | What the model gets |
+|---|---|
+| **Findings** | Every open finding, plus those resolved in the last 7 days: severity, summary, recommended action, which agent raised it, and when it was first and last seen |
+| **Agents** | What each agent does, whether it's enabled, its schedule and next run, its open findings, and its last five runs (status, duration, cost, any error) |
+| **Pipelines** | StriimWatcher's latest poll of each application's status and backpressure, and of each source-to-target latency |
+| **Resources** | The latest poll of each Striim node's CPU and memory, the apps on each node, and the cluster's memory and disk |
+| **Connectors** | The latest poll of each source's rate and lag and each target's rate and discarded events |
+
+At least one topic must be ticked. **Select all** picks every topic. Fewer topics give quicker,
+cheaper and more focused answers. Opening an earlier conversation picks up the topics its last
+question used.
+
+### Asking about one finding
+
+Click **Discuss in Chat** on any finding, wherever findings are listed (Findings, an
+application's drilldown, Resources or Connectors).
+Chat opens with that finding attached, shown above the question box. Its full evidence goes to
+the model with every question until you remove it with **×**. The suggested questions change to
+match, such as *"How do I fix this?"* and *"What's the likely root cause?"*.
+
+### How answers work
+
+- **Answers appear automatically.** Most arrive in 10–30 seconds. A question that needs extra
+  warehouse queries can take a minute or more. A timer shows how long it has been working.
+- **Answers can run queries.** If the topic data doesn't answer the question (history or trends,
+  say), the model can run up to five read-only queries against the warehouse.
+  **Queries behind this answer** shows each one and what it returned.
+- **What the answer was based on** lists the data that went to the model, for example *Findings:
+  4 open, 3 recently resolved*.
+- **Each answer shows its estimated cost.** Each question is capped at $0.50.
+- **Questions build on each other.** Each question sees the earlier questions and answers in the
+  same conversation, so you can drill down step by step. Click **New chat** to start fresh.
+
+Conversations are listed on the left, newest first. Hover over one and click **×** to delete it.
+
+Chat uses the **default** data source and AI provider. Answers come from a language model, so
+check them against the data before acting on them.
+
 ## Settings → Data sources
 
 ![Data sources](images/settings-data-sources.png)
@@ -359,7 +423,7 @@ suffix. Step-by-step setup for each provider is in [AI providers](ai-providers.m
 
 - **Resource Health, Replication Pipeline and Connector Usage** only use the model to word
   findings, so a small, cheap model is fine.
-- **Log & Alert Triage, Cross-Table Correlator and follow-up questions** reason over data and
+- **Log & Alert Triage, Cross-Table Correlator, follow-up questions and Chat** reason over data and
   write SQL. They do noticeably better with a stronger model, and they make several calls per run.
   Free tiers (for example Gemini's 15 requests per minute) can be exhausted; the platform waits
   and retries, but a paid tier is more reliable.
@@ -418,7 +482,8 @@ Once a run reaches its budget, it makes no further model calls:
 | "warehouse unavailable" / screens show an error | The default data source can't be reached, or its credentials were rotated. Test it in Settings. |
 | A *StriimWatcher has stopped reporting* finding | StriimWatcher hasn't written a poll recently. Every other finding reflects that last poll, so fix StriimWatcher first. |
 | An agent's runs all fail with *no AI provider configured* | Add a provider and mark it default, or give the agent its own provider. |
-| Runs or follow-ups fail with *rate limit* | The provider's quota was exceeded even after retries. Wait a minute, lower how often the model-heavy agents run, or use a paid tier. |
+| Chat answers fail with *no data source / no AI provider configured for chat* | Chat always uses the defaults. Mark a data source and an AI provider as default in Settings. |
+| Runs, follow-ups or chat answers fail with *rate limit* | The provider's quota was exceeded even after retries. Wait a minute, lower how often the model-heavy agents run, or use a paid tier. |
 | An agent shows **not registered** | Its code was removed or renamed. Its history is kept, but it can't run. |
 | The UI looks out of date after an upgrade | Reload the page; the app is served with `no-cache`, so one reload picks up the new version. |
 | A finding seems wrong | Open **Evidence** to see the data it was based on, or ask a follow-up such as *"Which query shows this?"* |

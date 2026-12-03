@@ -15,6 +15,8 @@ ask in the session that built this repo if you need it re-shared.
   Log & Alert Triage, and the Cross-Table Correlator.
 - **The UI** shows live Pipelines, Resources and Connectors views and a Findings screen. Every
   finding can be inspected (evidence, supporting queries) and questioned in plain English.
+- **Chat** answers questions about the findings, agents, pipelines, nodes and connectors (summaries,
+  root causes, remedies), with the topics chosen per question.
 - **Phase 5** (auth, audit log, production profile) is next.
 
 **Documentation**

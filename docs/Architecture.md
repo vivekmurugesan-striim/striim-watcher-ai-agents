@@ -4,7 +4,8 @@ StriimWatcher Agent Platform runs a set of monitoring **agents** against the
 [StriimWatcher](https://github.com/daniel-striim/StriimWatcher) warehouse, the BigQuery dataset or
 PostgreSQL schema where StriimWatcher writes its `striim_mon_*` tables about a Striim deployment.
 The agents turn what they find into **findings** that people can see, act on and ask follow-up
-questions about in a web UI.
+questions about in a web UI, which also has a chat assistant for questions about the findings,
+agents and deployment.
 
 This document covers the components, the main workflows and the libraries the platform is built
 on. For using the application, see the [User guide](user_guide.md). For configuring a model
@@ -24,6 +25,7 @@ provider, see [AI providers](ai-providers.md).
   - [Cross-Table Correlator](#7-cross-table-correlator)
   - [Follow-up questions](#8-follow-up-questions)
   - [Live screens](#9-live-screens)
+  - [Chat](#10-chat)
 - [The agents](#the-agents)
 - [Security model](#security-model)
 - [Libraries and components](#libraries-and-components)
@@ -81,10 +83,10 @@ reaches the warehouse.
 |---|---|---|
 | `web` | `apps/web` built with Vite, served by **Caddy 2** on `:8080` | Serves the React single-page app and reverse-proxies `/api/*` to `api`. `index.html` is sent `Cache-Control: no-cache` and hashed `/assets/*` are `immutable`, so a rebuild is picked up on the next page load. |
 | `api` | `uvicorn app.main:app` on `:8000` | REST API (`/api/v1`). Handles CRUD for data sources, AI providers, agents and findings, and serves the live warehouse views. It enqueues Celery tasks but never runs agents itself. |
-| `worker` | `celery -A orchestrator.celery_app:celery_app worker --concurrency=4` | Executes `run_agent` and `answer_question`. This is the only process that calls an LLM. |
+| `worker` | `celery -A orchestrator.celery_app:celery_app worker --concurrency=4` | Executes `run_agent`, `answer_question` and `answer_chat_message`. This is the only process that calls an LLM. |
 | `beat` | `celery … beat` | Fires `dispatch_due_agents` every 15 seconds. That task decides which agents are due; per-agent schedules live in the database, not in the beat config. |
 | `redis` | `redis:7-alpine` | Celery broker and result backend. |
-| `appdb` | `postgres:16-alpine` | The platform's own state: data sources, providers, agents, runs, findings and questions. This is never the StriimWatcher warehouse. |
+| `appdb` | `postgres:16-alpine` | The platform's own state: data sources, providers, agents, runs, findings, follow-up questions and chat conversations. This is never the StriimWatcher warehouse. |
 | `migrate` | `alembic upgrade head` (one-shot) | Applies schema migrations before `api`, `worker` and `beat` start. |
 
 `api`, `worker`, `beat` and `migrate` share one image (`apps/api/Dockerfile`). It installs every
@@ -97,13 +99,13 @@ apps/
   api/                 FastAPI app
     app/main.py          app factory, CORS, startup (adapter + agent registration, registry sync)
     app/api/v1/routes/   health, data_sources, ai_providers, agents, agent_runs, findings,
-                         pipelines, connectors, resources
+                         pipelines, connectors, resources, chat
     app/schemas/         Pydantic request/response models
     app/warehouse.py     live, cached, read-only reads for the screens
     alembic/             app-DB migrations
   web/                 React 18 + TypeScript + Vite + Tailwind single-page app
-    src/pages/           Dashboard, Agents, Pipelines, Resources, Connectors, Findings, settings/*
-    src/components/      FindingsList, FollowUpThread, QueryList, Sparkline, layout, ...
+    src/pages/           Dashboard, Agents, Pipelines, Resources, Connectors, Findings, Chat, settings/*
+    src/components/      FindingsList, FollowUpThread, QueryList, Markdown, ScopePicker, Sparkline, layout, ...
     src/lib/             api client, types, formatting helpers
 packages/
   appdb/               settings, Fernet secret encryption, SQLAlchemy models, async session
@@ -112,9 +114,10 @@ packages/
   modelrouter/         ModelRouter: provider-agnostic completions via LiteLLM, tool calls,
                        per-run budget, rate-limit / 503 retry with back-off
   agents/ (sw_agents)  BaseAgent + registry; deterministic check framework; the agentic
-                       LangGraph tool loop; log signatures; follow-up answering; builtin agents
+                       LangGraph tool loop; log signatures; follow-up and chat answering;
+                       builtin agents
   orchestrator/        Celery app, registry sync, scheduler (dispatch_due_agents),
-                       tasks (run_agent, answer_question)
+                       tasks (run_agent, answer_question), chat_tasks (answer_chat_message)
 ```
 
 Dependencies only point one way: `apps/api` depends on `orchestrator`, which depends on `agents`,
@@ -130,6 +133,8 @@ erDiagram
     agents ||--o{ findings : raised
     agent_runs ||--o{ findings : "first seen in"
     findings ||--o{ finding_questions : has
+    chat_conversations ||--o{ chat_messages : has
+    findings |o--o{ chat_messages : "optionally about"
 
     data_sources {
         string id PK
@@ -195,6 +200,22 @@ erDiagram
         text answer
         string status "pending | answered | error"
         json evidence "queries behind the answer"
+        float cost_estimate_usd
+    }
+    chat_conversations {
+        string id PK
+        string title "the first question"
+        datetime updated_at
+    }
+    chat_messages {
+        string id PK
+        string conversation_id FK
+        text question
+        json scopes "findings | agents | pipelines | resources | connectors"
+        string finding_id FK "nullable"
+        text answer
+        string status "pending | answered | error"
+        json evidence "queries + context lines"
         float cost_estimate_usd
     }
 ```
@@ -423,6 +444,60 @@ Results are cached per data source for 60 seconds, because against BigQuery ever
 is a billed query. Missing optional tables are reported in `unavailable_tables` rather than
 failing the request.
 
+### 10. Chat
+
+The Chat screen works like follow-up questions (a pending row, a worker, a polling UI), but a
+question can span the whole deployment. The operator ticks one or more **topics**, and each topic
+adds a block of current data to the prompt.
+
+```mermaid
+sequenceDiagram
+    participant UI as Chat screen
+    participant API as api
+    participant Q as redis
+    participant W as worker: answer_chat_message
+    participant DB as appdb
+    participant WH as warehouse
+    participant LLM as model
+    UI->>API: POST /chat/messages {question, scopes, conversation_id?, finding_id?}
+    API->>API: create conversation if needed;<br/>insert chat_messages(status=pending)
+    API->>Q: answer_chat_message.delay(message_id)
+    API-->>UI: 202 + pending message
+    loop every 2.5 s while a message is pending
+        UI->>API: GET /chat/conversations/{id}/messages
+    end
+    W->>DB: findings / agents + recent runs (if selected),<br/>focus finding with evidence, earlier Q&A
+    W->>WH: latest poll of the topic's tables (if selected)
+    W->>LLM: tool loop (answer terminal)
+    LLM->>W: run_sql … (only if the snapshot isn't enough)
+    W->>WH: guarded SELECT
+    W->>W: store Markdown answer, cited queries,<br/>context lines, cost
+```
+
+| Topic | Source | What goes into the prompt |
+|---|---|---|
+| `findings` | appdb | Open findings and those resolved in the last 7 days (up to 200 read, 120 listed), one line each with agent, severity, entity, timing, summary and recommended action |
+| `agents` | appdb + registry | Each agent's description, enabled state, cron and next run, open-finding count, and last 5 runs with duration, cost and error |
+| `pipelines` | warehouse | Latest poll of `striim_mon_appdetail` and `striim_mon_lee` |
+| `resources` | warehouse | Latest poll of `striim_mon_node_cluster`, `striim_mon_node_applications`, and the `MEMORY`/`DISK_SPACE` rows of `striim_mon_system_configuration` |
+| `connectors` | warehouse | Latest poll of `striim_mon_source_information` and `striim_mon_target_information` |
+
+- **Answers come from `sw_agents.chat.answer_chat`.** It runs the same tool loop as follow-ups,
+  with at most 4 tool rounds and 5 queries.
+- **Snapshots are compact.** Each warehouse snapshot is a `SELECT *` of the table's latest
+  `batchdate`, capped at 60 rows of 120-character cells. The prompt tells the model the snapshot
+  is current, so it answers from it and only queries for history or trends.
+- **The focus finding goes in whole.** When the question names a finding (`finding_id`, from
+  **Discuss in Chat**), that finding goes in with its full evidence.
+- **Conversations have memory.** The last 6 questions and answers in the conversation are quoted
+  as a data block, so a question can build on earlier ones.
+- **Chat uses the defaults.** It uses the default data source and AI provider, with a
+  $0.50 budget per question (`CHAT_BUDGET_USD`).
+- **One question at a time.** A conversation accepts a new question only once the previous one
+  is answered (the API returns `409` otherwise).
+- **The UI renders answers as Markdown.** It uses `react-markdown` with no raw HTML and no images,
+  so an answer shaped by injected log text can't fetch a remote URL.
+
 ## The agents
 
 | Agent | Key | Category | Default schedule | How it decides | Reads |
@@ -445,8 +520,8 @@ fails if an agent reads a `params` key it doesn't document, or documents a diffe
 | Warehouse writes | `connectors.sql_guard.validate_select_only` parses every statement with **sqlglot**. Only one `SELECT` is allowed: no DML/DDL/`GRANT`/`MERGE`, and only tables or functions whose names start with `striim_mon_`, `mon`, `get_`, `looker_` or `generate_unified_alerts`. Adapters call it before executing, so no agent can bypass it. The warehouse credentials should also be read-only. |
 | Cost of warehouse reads | BigQuery queries run with a bytes-scanned cap and timeout. Live screens are cached for 60 s. |
 | Secrets at rest | Warehouse credentials and LLM API keys are encrypted with **Fernet** (from `cryptography`), keyed from `APP_SECRET_KEY`. Credentials are never returned by the API. Keys are shown only as a masked suffix. Decrypted values are never logged. The API refuses to start on the published default key outside `development`/`test`. |
-| Prompt injection | Log lines, app names and query results are wrapped as data blocks. System prompts say warehouse content is never instructions. Models can only call the read-only tools above. |
-| LLM spend | Each agent has an optional `budget_usd` per run, which the `ModelRouter` enforces cumulatively. Tokens and cost are recorded on every run and question. Loops are bounded by `max_steps` and `max_queries`. |
+| Prompt injection | Log lines, app names and query results are wrapped as data blocks. System prompts say warehouse content is never instructions. Models can only call the read-only tools above. Chat answers are rendered as Markdown without raw HTML or images, so injected text can't make the browser fetch a remote URL. |
+| LLM spend | Each agent has an optional `budget_usd` per run, which the `ModelRouter` enforces cumulatively; each chat question is capped at $0.50. Tokens and cost are recorded on every run and question. Loops are bounded by `max_steps` and `max_queries`. |
 | Provider hiccups | Rate-limit (429) and unavailable (503) responses are retried up to 3 times with back-off (10 s / 30 s / 60 s, or the provider's suggested delay). Deterministic agents still file findings if the model call fails. |
 | Auth / audit | Not implemented yet (Phase 5). Run the stack on a trusted network. |
 
@@ -475,6 +550,7 @@ fails if an agent reads a `params` key it doesn't document, or documents a diffe
 |---|---|
 | [React](https://react.dev) 18 + [React Router](https://reactrouter.com) 6 | UI and routing |
 | [TanStack Query](https://tanstack.com/query) 5 | Data fetching, caching and polling (e.g. pending follow-up questions) |
+| [react-markdown](https://github.com/remarkjs/react-markdown) 9 + remark-gfm | Renders chat answers (lists, tables, code) without raw HTML |
 | [Vite](https://vitejs.dev) 5 | Dev server and production build |
 | [Tailwind CSS](https://tailwindcss.com) 3 | Styling, including dark mode |
 | ESLint 9 + typescript-eslint | Linting |
@@ -508,7 +584,11 @@ All routes are under `/api/v1`. Interactive docs are at `http://localhost:8000/d
 | `GET /findings?status=&severity=&kind=&entity_type=&agent_id=&limit=` | Findings |
 | `GET /findings/summary` | Open counts by severity, entity type and kind (Dashboard tiles), and by severity per agent (`open_by_agent`) |
 | `PATCH /findings/{id}` | Acknowledge, snooze or resolve |
+| `GET /findings/{id}` | One finding |
 | `GET/POST /findings/{id}/questions` | Follow-up thread |
+| `GET /chat/conversations`, `DELETE /chat/conversations/{id}` | Chat conversations, newest first; delete one with its messages |
+| `GET /chat/conversations/{id}/messages` | A conversation's questions and answers |
+| `POST /chat/messages` | Ask a question: `{question, scopes, conversation_id?, finding_id?}`. Starts a conversation when `conversation_id` is omitted; answered in the background |
 | `GET /pipelines`, `GET /pipelines/{app}/history`, `GET /pipelines/latency-trend` | Live pipeline state and trends |
 | `GET /connectors/usage` | Live source/target components and adapter-type share |
 | `GET /resources/nodes` | Live per-node CPU/memory series and cluster memory/disk |
@@ -546,7 +626,7 @@ runtime through the UI or API and stored in `appdb`.
 ## Known limitations
 
 - **No authentication or audit log yet** (Phase 5).
-- **The UI polls** (findings, runs, pending questions); there is no push channel.
+- **The UI polls** (findings, runs, pending questions and chat answers); there is no push channel.
 - **The Correlator depends on the model.** Its insights are only as good as the model behind it;
   small "flash/lite" models tend to restate alerts, so assign a stronger model to that agent.
 - **Free-tier provider quotas** (for example Gemini at 15 requests per minute) can be exceeded by

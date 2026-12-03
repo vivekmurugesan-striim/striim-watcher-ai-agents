@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 
 import AppShell from "./components/layout/AppShell";
 import Agents from "./pages/Agents";
+import Chat from "./pages/Chat";
 import Connectors from "./pages/Connectors";
 import Dashboard from "./pages/Dashboard";
 import Findings from "./pages/Findings";
@@ -21,6 +22,8 @@ export default function App() {
         <Route path="resources" element={<Resources />} />
         <Route path="connectors" element={<Connectors />} />
         <Route path="findings" element={<Findings />} />
+        <Route path="chat" element={<Chat />} />
+        <Route path="chat/:conversationId" element={<Chat />} />
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to="data-sources" replace />} />
           <Route path="data-sources" element={<DataSourcesTab />} />

@@ -4,6 +4,7 @@ from app.api.v1.routes import (
     agent_runs,
     agents,
     ai_providers,
+    chat,
     connectors,
     data_sources,
     findings,
@@ -22,3 +23,4 @@ api_router.include_router(findings.router)
 api_router.include_router(pipelines.router)
 api_router.include_router(connectors.router)
 api_router.include_router(resources.router)
+api_router.include_router(chat.router)

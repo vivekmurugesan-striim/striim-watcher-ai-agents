@@ -80,25 +80,42 @@ class _Runtime:
 async def _resolve_runtime(session: AsyncSession, agent_config: Agent) -> _Runtime | str:
     """The agent's own data source and AI provider, falling back to the
     defaults — or an error message saying which one is missing."""
+    return await _runtime_for(
+        session,
+        data_source_id=agent_config.data_source_id,
+        ai_provider_id=agent_config.ai_provider_id,
+        budget_usd=agent_config.budget_usd,
+        owner="this agent",
+    )
+
+
+async def _runtime_for(
+    session: AsyncSession,
+    *,
+    data_source_id: str | None,
+    ai_provider_id: str | None,
+    budget_usd: float | None,
+    owner: str,
+) -> _Runtime | str:
     data_source = None
-    if agent_config.data_source_id is not None:
-        data_source = await session.get(DataSource, agent_config.data_source_id)
+    if data_source_id is not None:
+        data_source = await session.get(DataSource, data_source_id)
     else:
         data_source = (
             await session.execute(select(DataSource).where(DataSource.is_default.is_(True)))
         ).scalars().first()
     if data_source is None:
-        return "no data source configured for this agent, and no default data source exists"
+        return f"no data source configured for {owner}, and no default data source exists"
 
     provider_row = None
-    if agent_config.ai_provider_id is not None:
-        provider_row = await session.get(AIProvider, agent_config.ai_provider_id)
+    if ai_provider_id is not None:
+        provider_row = await session.get(AIProvider, ai_provider_id)
     else:
         provider_row = (
             await session.execute(select(AIProvider).where(AIProvider.is_default.is_(True)))
         ).scalars().first()
     if provider_row is None:
-        return "no AI provider configured for this agent, and no default provider exists"
+        return f"no AI provider configured for {owner}, and no default provider exists"
 
     adapter = create_adapter(
         DataSourceKind(data_source.kind),
@@ -112,7 +129,7 @@ async def _resolve_runtime(session: AsyncSession, agent_config: Agent) -> _Runti
         base_url=provider_row.base_url,
         api_key=decrypt_secret(provider_row.api_key_encrypted) if provider_row.api_key_encrypted else None,
     )
-    return _Runtime(adapter, ModelRouter(provider_config, budget_usd=agent_config.budget_usd))
+    return _Runtime(adapter, ModelRouter(provider_config, budget_usd=budget_usd))
 
 
 async def _open_findings(session: AsyncSession) -> list[OpenFinding]:
