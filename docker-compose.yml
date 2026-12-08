@@ -22,6 +22,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-sw}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sw}
       POSTGRES_DB: ${POSTGRES_DB:-sw_app}
+    # Published on this machine only (127.0.0.1), for psql or a GUI client.
+    # APPDB_HOST_PORT (in .env) picks the port; containers always use appdb:5432.
+    ports:
+      - "127.0.0.1:${APPDB_HOST_PORT:-5432}:5432"
     volumes:
       - appdb_data:/var/lib/postgresql/data
     healthcheck:
