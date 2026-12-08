@@ -44,6 +44,8 @@ docker compose -f docker-compose.dev.yml up --build
 
 - Web UI (Vite dev server): http://localhost:5173
 - API (uvicorn --reload): http://localhost:8000
+- App database: `localhost:5432` (user/password/database from `POSTGRES_*` in `.env`). If
+  5432 is already taken, set `APPDB_HOST_PORT` in `.env` to another port.
 
 Agents need a data source to read from (Settings → Data sources) and a model to call (Settings →
 AI providers) — see [**docs/ai-providers.md**](docs/ai-providers.md) for step-by-step instructions

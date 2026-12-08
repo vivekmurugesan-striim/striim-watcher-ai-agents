@@ -26,8 +26,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-sw}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sw}
       POSTGRES_DB: ${POSTGRES_DB:-sw_app}
+    # Published for psql or a GUI client on this machine. APPDB_HOST_PORT (in .env)
+    # moves the host side if 5432 is taken; containers always use appdb:5432.
     ports:
-      - "5432:5432"
+      - "${APPDB_HOST_PORT:-5432}:5432"
     volumes:
       - appdb_data_dev:/var/lib/postgresql/data
     healthcheck:
