@@ -34,6 +34,8 @@ docker compose up -d --build
 
 - Web UI: http://localhost:8080
 - API: http://localhost:8080/api/v1/healthz (proxied) or http://localhost:8000/api/v1/healthz (direct)
+- App database: `localhost:5432`, this machine only (user/password/database from `POSTGRES_*` in
+  `.env`). If 5432 is already taken, set `APPDB_HOST_PORT` in `.env` to another port.
 
 ## Dev mode (hot reload)
 

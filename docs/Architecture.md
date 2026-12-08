@@ -86,7 +86,7 @@ reaches the warehouse.
 | `worker` | `celery -A orchestrator.celery_app:celery_app worker --concurrency=4` | Executes `run_agent`, `answer_question` and `answer_chat_message`. This is the only process that calls an LLM. |
 | `beat` | `celery … beat` | Fires `dispatch_due_agents` every 15 seconds. That task decides which agents are due; per-agent schedules live in the database, not in the beat config. |
 | `redis` | `redis:7-alpine` | Celery broker and result backend. |
-| `appdb` | `postgres:16-alpine` | The platform's own state: data sources, providers, agents, runs, findings, follow-up questions and chat conversations. This is never the StriimWatcher warehouse. |
+| `appdb` | `postgres:16-alpine`, published on `127.0.0.1:${APPDB_HOST_PORT:-5432}` | The platform's own state: data sources, providers, agents, runs, findings, follow-up questions and chat conversations. This is never the StriimWatcher warehouse. |
 | `migrate` | `alembic upgrade head` (one-shot) | Applies schema migrations before `api`, `worker` and `beat` start. |
 
 `api`, `worker`, `beat` and `migrate` share one image (`apps/api/Dockerfile`). It installs every
