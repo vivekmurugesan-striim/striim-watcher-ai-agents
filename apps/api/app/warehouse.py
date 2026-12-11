@@ -16,6 +16,7 @@ from typing import Any
 from appdb.models import DataSource
 from appdb.security import decrypt_secret
 from connectors.base import DataSourceAdapter
+from connectors.diagnostics import explain
 from connectors.registry import create_adapter
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -56,7 +57,8 @@ async def cached[T](
         raise
     except Exception as exc:
         raise HTTPException(
-            status_code=502, detail=f"Warehouse query failed: {type(exc).__name__}: {exc}"
+            status_code=502,
+            detail=f"Warehouse query failed: {explain(data_source.kind, data_source.config, exc)}",
         ) from exc
     _cache[full_key] = (time.monotonic(), value)
     return value

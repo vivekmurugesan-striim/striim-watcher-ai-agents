@@ -66,7 +66,7 @@ TABLES = {
         [(NOW, "admin.Orders", "BqTgt", 240.0, 0.3, 4), (NOW, "admin.Orders", None, 0.0, 0.0, 0)],
     ),
     "striim_mon_node_cluster": (
-        "batchdate TIMESTAMP, nodename TEXT, striimversion TEXT, freemem TEXT, cpurate TEXT, uptime TEXT",
+        "batchdate TIMESTAMP, nodename TEXT, striimversion TEXT, freemem TEXT, cpurate NUMERIC, uptime TEXT",
         [
             *[(NOW - timedelta(minutes=m), "node-1", "5.4.0.2", f"{10 + m / 10}Gb", str(20 + m), "1H")
               for m in (30, 15, 0)],

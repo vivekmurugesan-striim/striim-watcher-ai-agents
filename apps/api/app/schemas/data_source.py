@@ -47,6 +47,8 @@ class DataSourceRead(BaseModel):
 class TestConnectionResult(BaseModel):
     success: bool
     detail: str
+    #: How many striim_mon_* tables the connection can see (None when it failed).
+    striim_tables: int | None = None
 
 
 class TablesResponse(BaseModel):

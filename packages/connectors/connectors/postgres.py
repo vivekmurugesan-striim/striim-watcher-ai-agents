@@ -10,17 +10,29 @@ SQL can reference tables as plain ``striim_mon_node_cluster`` rather than
 hardcoding a schema name that may differ per data source — the same query
 works whether this warehouse's mon.* tables live in a schema called ``mon``,
 ``public``, or anything else.
+
+StriimWatcher's PostgreSQL DDL stores times as ``TIMESTAMP`` (no time zone),
+holding UTC. They come back as UTC-aware datetimes, like BigQuery's
+``TIMESTAMP``, so callers never have to know which warehouse they read.
 """
 
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
+from typing import Any
 
 import asyncpg
 
 from connectors.base import DataSourceAdapter
 from connectors.sql_guard import validate_select_only
 from connectors.types import QueryResult
+
+
+def _as_utc(value: Any) -> Any:
+    if isinstance(value, datetime) and value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value
 
 
 class PostgresAdapter(DataSourceAdapter):
@@ -76,7 +88,7 @@ class PostgresAdapter(DataSourceAdapter):
         duration_ms = int((time.monotonic() - start) * 1000)
         return QueryResult(
             columns=columns,
-            rows=[dict(r) for r in records],
+            rows=[{k: _as_utc(v) for k, v in r.items()} for r in records],
             row_count=len(records),
             bytes_scanned=None,
             duration_ms=duration_ms,

@@ -45,7 +45,8 @@ wrote the row; StriimWatcher polls every 5-15 minutes). Useful tables and column
   isBackpressured, totalInput/totalOutput (cumulative event counters), deploymentOn
 - striim_mon_lee: sourceApp, sourceName, sourceType, targetName, targetType, avgLEE/maxLEE
   (end-to-end latency in milliseconds)
-- striim_mon_node_cluster: nodename, cpurate (percent, text), freemem (text such as '15.33Gb'),
+- striim_mon_node_cluster: nodename, cpurate (percent; text in BigQuery, NUMERIC in PostgreSQL),
+  freemem (text such as '15.33Gb'),
   striimversion, uptime
 - striim_mon_node_applications: appname, status, rate, cpurate, numservers
 - striim_mon_source_information: appName, componentName, readLag (ms), sourceFreshnessMinutes

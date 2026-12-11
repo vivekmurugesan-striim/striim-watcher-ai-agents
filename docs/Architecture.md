@@ -110,7 +110,8 @@ apps/
 packages/
   appdb/               settings, Fernet secret encryption, SQLAlchemy models, async session
   connectors/          DataSourceAdapter interface, BigQuery + PostgreSQL adapters,
-                       config validation, the SELECT-only SQL guard (sqlglot)
+                       config validation, the SELECT-only SQL guard (sqlglot),
+                       diagnostics (plain-language connection errors)
   modelrouter/         ModelRouter: provider-agnostic completions via LiteLLM, tool calls,
                        per-run budget, rate-limit / 503 retry with back-off
   agents/ (sw_agents)  BaseAgent + registry; deterministic check framework; the agentic
@@ -576,7 +577,7 @@ All routes are under `/api/v1`. Interactive docs are at `http://localhost:8000/d
 |---|---|
 | `GET /ping`, `/healthz`, `/healthz/db`, `/healthz/redis` | Liveness and dependency health |
 | `GET/POST /data-sources`, `GET/PATCH/DELETE /data-sources/{id}` | Manage warehouse connections |
-| `POST /data-sources/{id}/test`, `GET /data-sources/{id}/tables` | Test a connection; list the tables it can see |
+| `POST /data-sources/{id}/test`, `GET /data-sources/{id}/tables` | Test a connection (`success`, `detail`, and `striim_tables`, the number of `striim_mon_*` tables it can see); list the tables. Names are unique (`409` on a duplicate). `PATCH` without `credentials` keeps the stored ones. |
 | `GET/POST /ai-providers`, `GET/PATCH/DELETE /ai-providers/{id}` | Manage LLM providers |
 | `GET /agents`, `GET/PATCH /agents/{key}` | List agents (with descriptions, parameters and the schedule's next fire time, `next_run_at`); change enabled, schedule, data source, provider, model, budget, params |
 | `POST /agents/{key}/run` | Run an agent now |

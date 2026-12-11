@@ -48,7 +48,7 @@ STRIIM_TABLES: dict[str, str] = {
         "message TEXT, contextbuffertext TEXT"
     ),
     "striim_mon_node_cluster": (
-        "batchdate TIMESTAMP, nodename TEXT, striimversion TEXT, freemem TEXT, cpurate TEXT"
+        "batchdate TIMESTAMP, nodename TEXT, striimversion TEXT, freemem TEXT, cpurate NUMERIC, uptime TEXT"
     ),
     "striim_mon_oracle_open_trx": (
         "batchdate TIMESTAMP, appName TEXT, componentName TEXT, transactionId TEXT, numOfOps TEXT"

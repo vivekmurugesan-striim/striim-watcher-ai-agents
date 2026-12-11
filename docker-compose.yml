@@ -7,6 +7,10 @@ x-api-image: &api-image
   environment:
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-sw}:${POSTGRES_PASSWORD:-sw}@appdb:5432/${POSTGRES_DB:-sw_app}
     REDIS_URL: redis://redis:6379/0
+  # Lets a data source reach a database on the machine running Docker as
+  # host.docker.internal on Linux too (Docker Desktop already provides it).
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
   depends_on:
     appdb:
       condition: service_healthy

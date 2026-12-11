@@ -4,6 +4,7 @@ from appdb import get_db
 from appdb.models import DataSource
 from appdb.security import decrypt_secret, encrypt_secret
 from connectors.config_validation import InvalidDataSourceConfigError, validate_data_source_config
+from connectors.diagnostics import count_striim_tables, explain
 from connectors.registry import create_adapter
 from connectors.types import DataSourceKind
 from fastapi import APIRouter, Depends, HTTPException
@@ -28,6 +29,14 @@ async def _get_or_404(db: AsyncSession, data_source_id: str) -> DataSource:
     return data_source
 
 
+async def _name_taken(db: AsyncSession, name: str, exclude_id: str | None = None) -> None:
+    query = select(DataSource.id).where(DataSource.name == name)
+    if exclude_id is not None:
+        query = query.where(DataSource.id != exclude_id)
+    if (await db.execute(query)).first() is not None:
+        raise HTTPException(status_code=409, detail=f"A data source named '{name}' already exists.")
+
+
 async def _build_adapter(data_source: DataSource):
     config = {**data_source.config, "credentials": decrypt_secret(data_source.credentials_encrypted)}
     return create_adapter(data_source.kind, config)
@@ -43,6 +52,7 @@ async def list_data_sources(db: AsyncSession = Depends(get_db)) -> list[DataSour
 async def create_data_source(
     payload: DataSourceCreate, db: AsyncSession = Depends(get_db)
 ) -> DataSource:
+    await _name_taken(db, payload.name)
     if payload.is_default:
         await db.execute(update(DataSource).values(is_default=False))
 
@@ -71,6 +81,7 @@ async def update_data_source(
     data_source = await _get_or_404(db, data_source_id)
 
     if payload.name is not None:
+        await _name_taken(db, payload.name, exclude_id=data_source.id)
         data_source.name = payload.name
     if payload.config is not None:
         try:
@@ -102,21 +113,37 @@ async def delete_data_source(data_source_id: str, db: AsyncSession = Depends(get
 async def test_data_source(
     data_source_id: str, db: AsyncSession = Depends(get_db)
 ) -> TestConnectionResult:
+    """Connects, then counts the StriimWatcher tables the connection can see:
+    a connection to the wrong schema or dataset works but finds none."""
     data_source = await _get_or_404(db, data_source_id)
-    adapter = await _build_adapter(data_source)
     try:
+        adapter = await _build_adapter(data_source)
         await adapter.test_connection()
+        tables = await adapter.list_tables()
     except Exception as exc:  # noqa: BLE001 - reported to the caller, not swallowed
-        return TestConnectionResult(success=False, detail=str(exc))
-    return TestConnectionResult(success=True, detail="connection OK")
+        return TestConnectionResult(success=False, detail=explain(data_source.kind, data_source.config, exc))
+
+    count = count_striim_tables(tables)
+    if data_source.kind == DataSourceKind.POSTGRES.value:
+        where = f"schema '{data_source.config.get('schema', '')}'"
+        hint = "StriimWatcher's PostgreSQL scripts create them in the mon schema."
+    else:
+        where = f"dataset '{data_source.config.get('dataset', '')}'"
+        hint = "Check the dataset name."
+    if count == 0:
+        detail = f"Connected, but {where} has no StriimWatcher tables (striim_mon_*). {hint}"
+    else:
+        detail = f"Connected. Found {count} StriimWatcher table{'s' if count != 1 else ''} in {where}."
+    return TestConnectionResult(success=True, detail=detail, striim_tables=count)
 
 
 @router.get("/{data_source_id}/tables", response_model=TablesResponse)
 async def list_tables(data_source_id: str, db: AsyncSession = Depends(get_db)) -> TablesResponse:
     data_source = await _get_or_404(db, data_source_id)
-    adapter = await _build_adapter(data_source)
     try:
+        adapter = await _build_adapter(data_source)
         tables = await adapter.list_tables()
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"could not list tables: {exc}") from exc
+        detail = f"Couldn't list tables: {explain(data_source.kind, data_source.config, exc)}"
+        raise HTTPException(status_code=502, detail=detail) from exc
     return TablesResponse(tables=tables)

@@ -381,27 +381,51 @@ check them against the data before acting on them.
 
 ![Data sources](images/settings-data-sources.png)
 
-These are the connections to the StriimWatcher monitoring warehouse. Click **+ Add data source**
-and fill in:
+These are the connections to the StriimWatcher monitoring warehouse. StriimWatcher can write
+its `striim_mon_*` tables to **BigQuery** or to **PostgreSQL**, and the platform reads either.
+You can keep both and switch between them. Click **+ Add data source** and fill in:
 
 | Field | BigQuery | PostgreSQL |
 |---|---|---|
-| Name | Any label, e.g. `prod-bigquery` | Any label |
+| Name | Any unique label, e.g. `prod-bigquery` | Any unique label, e.g. `prod-postgres` |
 | Kind | BigQuery | PostgreSQL |
-| Connection | **Project** (e.g. `my-project-123`) and **Dataset** where StriimWatcher writes (e.g. `striim_watcher_metadata`) | **Host**, **Port**, **Database**, **User**, and the **Schema** holding the `mon.*` tables |
+| Connection | **Project ID** (e.g. `my-project-123`) and **Dataset** where StriimWatcher writes (e.g. `striim_watcher_metadata`) | **Host**, **Port**, **Database**, **User**, and the **Schema** holding the tables (`mon` with StriimWatcher's PostgreSQL scripts) |
 | Credentials | Service-account key JSON (paste it) | Password |
 
-- **Make this the default data source** is what all agents and screens use, unless an agent is
-  given its own data source.
-- **Test** checks that the connection works.
-- **Tables** lists the tables the connection can see, so you can confirm the `striim_mon_*`
-  tables are there.
-- **Delete** removes the connection.
+The connection is tested as soon as you save. Each data source then has these buttons:
+
+- **Test** checks the connection and counts the StriimWatcher tables it can see. The result is
+  green with the count, amber if it connected but found no `striim_mon_*` tables (usually the
+  wrong dataset or schema), or red with what went wrong, such as a rejected password, an unknown
+  host or a deleted service account.
+- **Tables** counts the tables the connection can see and lists StriimWatcher's (or all of them,
+  if none are StriimWatcher's).
+- **Edit** changes the name, connection or credentials. Leave the credential blank to keep the
+  stored one; paste a new key or password to replace it. The kind can't change: add a new data
+  source instead.
+- **Make default** switches every screen, Chat and every agent without its own data source to
+  this one. Only one data source is the default at a time. You can also tick **Make this the
+  default data source** when adding one.
+- **Delete** removes the connection, after you confirm.
+
+**PostgreSQL on the same machine.** The app runs in Docker, where `localhost` is the app's own
+container. For a database running on the machine that runs Docker, use `host.docker.internal` as
+the host. The compose files map that name to the host on Linux as well as Docker Desktop. The
+database must accept connections from Docker's network, so if it listens only on 127.0.0.1 on
+Linux, set `listen_addresses` and `pg_hba.conf` to allow the Docker bridge.
 
 **Credentials** are encrypted at rest and never shown again after saving. Use a read-only
 account: the platform only ever runs `SELECT` statements and refuses anything else, but
 least-privilege credentials are still the right choice. For BigQuery, the service account needs
-*BigQuery Data Viewer* on the dataset and *BigQuery Job User* on the project.
+*BigQuery Data Viewer* on the dataset and *BigQuery Job User* on the project. For PostgreSQL,
+a user with `USAGE` on the schema and `SELECT` on its tables is enough:
+
+```sql
+CREATE ROLE sw_reader LOGIN PASSWORD '...';
+GRANT USAGE ON SCHEMA mon TO sw_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA mon TO sw_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA mon GRANT SELECT ON TABLES TO sw_reader;
+```
 
 ## Settings → AI providers
 
@@ -479,7 +503,10 @@ Once a run reaches its budget, it makes no further model calls:
 | Symptom | What to check |
 |---|---|
 | Dashboard tiles show "…" for a long time | BigQuery can take several seconds on a cold query. If it stays that way, check **Settings → Data sources → Test**. |
-| "warehouse unavailable" / screens show an error | The default data source can't be reached, or its credentials were rotated. Test it in Settings. |
+| "warehouse unavailable" / screens show an error | The default data source can't be reached, or its credentials were rotated. **Test** it in Settings; the error says what went wrong. |
+| *Google doesn't recognize the service account in this key* | The BigQuery service account was deleted or disabled. Create a new key under IAM & Admin → Service accounts and paste it with **Edit**. |
+| *Nothing is accepting connections at localhost…* | The PostgreSQL host is `localhost`, which inside Docker is the app's container. Use `host.docker.internal` (or the database's real host name) with **Edit**. |
+| *Connected, but … has no StriimWatcher tables* | The dataset or schema is wrong. StriimWatcher's PostgreSQL scripts create the tables in `mon`. |
 | A *StriimWatcher has stopped reporting* finding | StriimWatcher hasn't written a poll recently. Every other finding reflects that last poll, so fix StriimWatcher first. |
 | An agent's runs all fail with *no AI provider configured* | Add a provider and mark it default, or give the agent its own provider. |
 | Chat answers fail with *no data source / no AI provider configured for chat* | Chat always uses the defaults. Mark a data source and an AI provider as default in Settings. |

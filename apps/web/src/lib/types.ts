@@ -33,9 +33,19 @@ export interface DataSourceCreate {
   is_default: boolean;
 }
 
+export interface DataSourceUpdate {
+  name?: string;
+  config?: DataSourceConfig;
+  /** Omit to keep the stored credential. */
+  credentials?: string;
+  is_default?: boolean;
+}
+
 export interface TestConnectionResult {
   success: boolean;
   detail: string;
+  /** striim_mon_* tables the connection can see; null when it failed. */
+  striim_tables: number | null;
 }
 
 export interface TablesResponse {
