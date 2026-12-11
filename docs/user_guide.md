@@ -414,6 +414,20 @@ the host. The compose files map that name to the host on Linux as well as Docker
 database must accept connections from Docker's network, so if it listens only on 127.0.0.1 on
 Linux, set `listen_addresses` and `pg_hba.conf` to allow the Docker bridge.
 
+**PostgreSQL in another Docker container.** Don't use its container IP (such as `172.17.0.2`):
+Docker keeps containers on different networks apart, so the app times out. Attach the database
+container to the app's network, then use the container's name as the host and its internal port
+(usually 5432):
+
+```bash
+docker network ls                      # the app's network is <app folder>_default
+docker network connect striim-watcher-ai-agent_default <database-container>
+```
+
+Run the `connect` again if the database container is recreated or after `docker compose down`.
+Alternatively, if the database container publishes its port, use `host.docker.internal` and the
+published port.
+
 **Credentials** are encrypted at rest and never shown again after saving. Use a read-only
 account: the platform only ever runs `SELECT` statements and refuses anything else, but
 least-privilege credentials are still the right choice. For BigQuery, the service account needs
@@ -506,6 +520,7 @@ Once a run reaches its budget, it makes no further model calls:
 | "warehouse unavailable" / screens show an error | The default data source can't be reached, or its credentials were rotated. **Test** it in Settings; the error says what went wrong. |
 | *Google doesn't recognize the service account in this key* | The BigQuery service account was deleted or disabled. Create a new key under IAM & Admin → Service accounts and paste it with **Edit**. |
 | *Nothing is accepting connections at localhost…* | The PostgreSQL host is `localhost`, which inside Docker is the app's container. Use `host.docker.internal` (or the database's real host name) with **Edit**. |
+| *Timed out connecting to 172.x.x.x* | If that's another container's IP, it's on a different Docker network. Attach that container to the app's network and use its name as the host; see [PostgreSQL in another Docker container](#settings--data-sources). |
 | *Connected, but … has no StriimWatcher tables* | The dataset or schema is wrong. StriimWatcher's PostgreSQL scripts create the tables in `mon`. |
 | A *StriimWatcher has stopped reporting* finding | StriimWatcher hasn't written a poll recently. Every other finding reflects that last poll, so fix StriimWatcher first. |
 | An agent's runs all fail with *no AI provider configured* | Add a provider and mark it default, or give the agent its own provider. |
