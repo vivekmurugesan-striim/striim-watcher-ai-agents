@@ -19,6 +19,7 @@ from appdb.models.finding import Finding as FindingRow
 from appdb.security import decrypt_secret
 from connectors.base import DataSourceAdapter
 from connectors.builtin import register_builtin_adapters
+from connectors.diagnostics import describe_connection_error
 from connectors.registry import create_adapter
 from connectors.types import DataSourceKind
 from modelrouter.router import BudgetExceededError, ModelRouter
@@ -196,7 +197,8 @@ async def _run_agent_async(agent_run_id: str, trigger: str = "schedule") -> None
             findings = await agent_cls().run(ctx)
         except Exception as exc:  # noqa: BLE001 - recorded on the run, not swallowed
             _record_usage(run, runtime.model_router)
-            return await fail(f"{type(exc).__name__}: {exc}")
+            known = describe_connection_error(runtime.adapter.dialect, runtime.adapter.config, exc)
+            return await fail(known or f"{type(exc).__name__}: {exc}")
 
         await _persist_findings(session, agent_config.id, run.id, findings)
 

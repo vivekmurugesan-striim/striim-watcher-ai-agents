@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from datetime import UTC, datetime
 
 import asyncpg
 import pytest
@@ -75,6 +76,20 @@ async def test_run_query_reads_real_rows(seeded_table: str):
     result = await PostgresAdapter(config=_config()).run_query(f"SELECT * FROM {seeded_table}")
     assert result.row_count == 1
     assert result.rows[0]["appname"] == "demo"
+
+
+async def test_timestamps_come_back_as_utc(seeded_table: str):
+    """StriimWatcher's DDL uses TIMESTAMP (no zone) holding UTC. Returning it
+    zone-aware keeps the API from serializing a bare time the browser would
+    read as local time."""
+    result = await PostgresAdapter(config=_config()).run_query(
+        f"SELECT TIMESTAMP '2026-01-02 03:04:05' AS batchdate, "
+        f"TIMESTAMPTZ '2026-01-02 03:04:05+00' AS aware, appname FROM {seeded_table}"
+    )
+    row = result.rows[0]
+    assert row["batchdate"] == datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    assert row["aware"] == datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    assert row["appname"] == "demo"
 
 
 async def test_run_query_respects_row_limit(seeded_table: str):

@@ -68,7 +68,7 @@ async def schema():
     name = await seed(
         {
             "striim_mon_node_cluster": [
-                {"batchdate": ago(m), "nodename": "node-1", "cpurate": f"{m}%", "freemem": "1Gb"}
+                {"batchdate": ago(m), "nodename": "node-1", "cpurate": 41 + m, "freemem": "1Gb"}
                 for m in (0, 5, 10)
             ],
             "striim_mon_appdetail": [
@@ -85,7 +85,7 @@ async def test_snapshot_reads_only_the_latest_poll(schema: str):
     text, summary = await warehouse_snapshot(adapter_for(schema), "resources")
     node_section = text.split("### ")[1]
     assert node_section.startswith("striim_mon_node_cluster (latest poll")
-    assert "0%" in node_section and "5%" not in node_section and "batchdate" not in node_section
+    assert ",41," in node_section and ",46," not in node_section and "batchdate" not in node_section
     assert "### striim_mon_system_configuration\n(table not in the warehouse)" in text
     assert summary.startswith("Resources: latest poll of striim_mon_node_cluster ")
 

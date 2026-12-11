@@ -32,7 +32,7 @@ async def schema():
     name = await seed(
         {
             "striim_mon_node_cluster": [
-                {"batchdate": ago(m), "nodename": "node-1", "cpurate": str(90 if m < 20 else 10), "freemem": "1Gb"}
+                {"batchdate": ago(m), "nodename": "node-1", "cpurate": 90 if m < 20 else 10, "freemem": "1Gb"}
                 for m in range(0, 60, 5)
             ],
             "striim_mon_appdetail": [
@@ -78,7 +78,7 @@ async def test_triggered_run_tests_a_hypothesis_and_reports_a_cited_insight(sche
     assert finding.evidence["related_findings"] == ["admin.Orders: sustained backpressure"]  # not itself
     [query] = finding.evidence["queries"]
     assert query["sql"] == NODE_SQL and query["row_count"] == 1
-    assert query["sample_rows"] == [{"nodename": "node-1", "peak": "90"}]
+    assert query["sample_rows"] == [{"nodename": "node-1", "peak": 90.0}]  # NUMERIC, as in StriimWatcher's DDL
     prompt = router.requests[0]["messages"][1]["content"]
     assert "admin.Orders: sustained backpressure" in prompt and "<open_alerts>" in prompt
 
