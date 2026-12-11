@@ -42,6 +42,19 @@ def test_localhost_points_at_host_docker_internal():
         assert "host.docker.internal" in message and "the container itself" in message
 
 
+def test_docker_addresses_get_a_network_hint():
+    docker = {**PG, "host": "172.17.0.2"}
+    for exc in (TimeoutError(), ConnectionRefusedError()):
+        message = describe_connection_error("postgres", docker, exc)
+        assert message is not None
+        assert "If 172.17.0.2 is another Docker container's address" in message
+        assert "docker network connect" in message
+    # Ordinary hosts and addresses outside Docker's range keep the plain message.
+    for host in ("db.example.com", "10.0.0.5", "192.168.1.20"):
+        message = describe_connection_error("postgres", {**PG, "host": host}, TimeoutError())
+        assert message is not None and "docker network" not in message
+
+
 def test_bigquery_errors():
     gone = _named("RefreshError", "('invalid_grant: Invalid grant: account not found', {...})")
     assert "deleted or disabled" in describe_connection_error("bigquery", BQ, gone)
